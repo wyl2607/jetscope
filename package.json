@@ -42,7 +42,7 @@
   "devDependencies": {
     "@playwright/test": "^1.65.1",
     "concurrently": "^10.0.7",
-    "undici": "^8.12.4"
+    "undici": "^8.14.0"
   },
   "engines": {
     "node": ">=22.0.0",
