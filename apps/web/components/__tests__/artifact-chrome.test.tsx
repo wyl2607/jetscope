@@ -528,7 +528,7 @@ describe('artifacts do not draw their own card', () => {
     expect(container.querySelector('h2')).toBeNull();
   });
 
-  it('ClientMarketData labels missing, seed and stale market metrics instead of rendering zero', async () => {
+  it('ClientMarketData labels missing, seed, stale and estimated market metrics honestly and marks live cards as success', async () => {
     vi.mocked(fetch).mockImplementation(async (input) => {
       const url = String(input);
       if (url.includes('/api/market')) {
@@ -576,10 +576,30 @@ describe('artifacts do not draw their own card', () => {
               source_name: 'mock',
               source_type: 'live_feed',
               confidence_score: 0.8,
-              fallback_used: false,
+              fallback_used: true,
               status: 'stale',
               region: 'eu',
               market_scope: 'carbon'
+            },
+            {
+              metric_key: 'rotterdam_jet_fuel_usd_per_l',
+              source_name: 'proxy',
+              source_type: 'proxy',
+              confidence_score: 0.6,
+              fallback_used: true,
+              status: 'estimated',
+              region: 'eu',
+              market_scope: 'jet_fuel'
+            },
+            {
+              metric_key: 'germany_premium_pct',
+              source_name: 'mock',
+              source_type: 'live_feed',
+              confidence_score: 0.9,
+              fallback_used: false,
+              status: 'live',
+              region: 'de',
+              market_scope: 'jet_fuel'
             }
           ]
         })
@@ -594,9 +614,16 @@ describe('artifacts do not draw their own card', () => {
 
     expect(container.textContent).not.toMatch(/\$0\.00/);
     expect(container.textContent).not.toMatch(/\$0\.000/);
-    expect(container.textContent).toMatch(/Daten fehlen/);
+    expect(container.textContent?.match(/Daten fehlen/g)).toHaveLength(2);
     expect(container.textContent).toMatch(/veraltet/);
     expect(container.textContent).toMatch(/€80\.00/);
+    expect(container.textContent).toMatch(/\$0\.720/);
+    expect(container.textContent).toMatch(/geschätzt/);
+    expect(container.textContent).toMatch(/\+2\.5%/);
+    const liveCard = Array.from(container.querySelectorAll('div.p-3')).find((card) =>
+      card.textContent?.includes('DE-Aufschlag')
+    );
+    expect(liveCard?.className).toMatch(/border-success/);
   });
 
   it('ClientBreakevenCalculator renders bare with data', () => {

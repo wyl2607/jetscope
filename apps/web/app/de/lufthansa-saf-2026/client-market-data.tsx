@@ -28,12 +28,18 @@ function metricDisplay(
 ): MetricDisplay {
   const value = typeof raw === 'number' && Number.isFinite(raw) ? raw : null;
   const status = detail?.status;
-  const degraded = Boolean(detail?.fallback_used) ||
-    status === 'seed' || status === 'fallback' || status === 'missing' ||
-    status === 'error' || status === 'unavailable';
 
-  if (value == null || degraded) {
+  if (value == null) {
     return { text: '—', badge: MISSING_LABEL, missing: true };
+  }
+  if (!status) {
+    if (detail?.fallback_used) {
+      return { text: '—', badge: MISSING_LABEL, missing: true };
+    }
+    return { text: format(value), badge: null, missing: false };
+  }
+  if (status === 'live' || status === 'ok') {
+    return { text: format(value), badge: null, missing: false };
   }
   if (status === 'stale') {
     return { text: format(value), badge: STALE_LABEL, missing: false };
@@ -41,10 +47,7 @@ function metricDisplay(
   if (status === 'estimated') {
     return { text: format(value), badge: ESTIMATED_LABEL, missing: false };
   }
-  if (detail && status !== 'live' && status !== 'ok') {
-    return { text: '—', badge: MISSING_LABEL, missing: true };
-  }
-  return { text: format(value), badge: null, missing: false };
+  return { text: '—', badge: MISSING_LABEL, missing: true };
 }
 
 export default function ClientMarketData() {
@@ -196,11 +199,10 @@ function MetricCard({ label, value, unit, detail, highlight, badge, missing }: {
   missing?: boolean;
 }) {
   const statusColor = missing ? 'border-danger' :
-    detail?.fallback_used || detail?.status === 'seed' ? 'border-warning' :
-    detail?.status === 'ok' ? 'border-success' :
-    detail?.status === 'stale' || detail?.status === 'estimated' ? 'border-warning' :
-    detail ? 'border-danger' :
-    'border-line';
+    !detail ? 'border-line' :
+    detail.status === 'live' || detail.status === 'ok' ? 'border-success' :
+    detail.status === 'stale' || detail.status === 'estimated' ? 'border-warning' :
+    'border-danger';
 
   return (
     <div className={`p-3 rounded border ${statusColor} ${highlight ? 'bg-accent-soft' : 'bg-surface-muted'}`}>
