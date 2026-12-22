@@ -1,3 +1,4 @@
+import math
 import os
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
@@ -355,6 +356,10 @@ def _fetch_json(url: str, timeout_s: float | None = None) -> dict:
     return response.json()
 
 
+def _is_usable_quote(value: float) -> bool:
+    return math.isfinite(value) and value > 0
+
+
 def _parse_fred_csv(csv: str) -> tuple[str, float]:
     lines = [line for line in csv.strip().splitlines() if line.strip()]
     rows: list[tuple[str, float]] = []
@@ -366,9 +371,12 @@ def _parse_fred_csv(csv: str) -> tuple[str, float]:
         if raw_value == "." or raw_value == "":
             continue
         try:
-            rows.append((parts[0].strip(), float(raw_value)))
+            value = float(raw_value)
         except ValueError:
             continue
+        if not _is_usable_quote(value):
+            continue
+        rows.append((parts[0].strip(), value))
     if not rows:
         raise ValueError("No usable rows in FRED payload")
     return rows[-1]
@@ -387,6 +395,8 @@ def _parse_fred_csv_history(csv: str, *, cutoff: datetime) -> list[tuple[datetim
             as_of = datetime.fromisoformat(parts[0].strip()).replace(tzinfo=timezone.utc)
             value = float(raw_value)
         except ValueError:
+            continue
+        if not _is_usable_quote(value):
             continue
         if as_of >= cutoff:
             rows.append((as_of, value))
@@ -472,6 +482,8 @@ def _parse_eia_brent_quote(html: str) -> tuple[float, datetime | None] | None:
         value = float(tail[start:end])
     except ValueError:
         return None
+    if not _is_usable_quote(value):
+        return None
     header_dates = _parse_eia_header_dates(html)
     return value, header_dates[0] if header_dates else None
 
@@ -489,7 +501,7 @@ def _parse_fred_jet_brent_ratio(jet_csv: str, brent_csv: str) -> tuple[float, da
     return ratio, day
 
 
-def _parse_cbam_eur_per_tonne(html: str) -> float:
+def _parse_cbam_quote(html: str) -> tuple[float, datetime | None]:
     text = " ".join(html.replace("&nbsp;", " ").replace("&#160;", " ").split())
     import re
 
@@ -500,7 +512,33 @@ def _parse_cbam_eur_per_tonne(html: str) -> float:
     )
     if not match:
         raise ValueError("CBAM certificate price not found")
-    return float(match.group(4).replace(",", "."))
+    price = float(match.group(4).replace(",", "."))
+    months = {
+        "january": 1,
+        "february": 2,
+        "march": 3,
+        "april": 4,
+        "may": 5,
+        "june": 6,
+        "july": 7,
+        "august": 8,
+        "september": 9,
+        "october": 10,
+        "november": 11,
+        "december": 12,
+    }
+    day_text, month_text, year_text = match.group(3).split()
+    observed: datetime | None = None
+    try:
+        observed = datetime(
+            int(year_text),
+            months[month_text.lower()],
+            int(day_text),
+            tzinfo=timezone.utc,
+        )
+    except (KeyError, ValueError):
+        observed = None
+    return price, observed
 
 
 def _parse_ecb_usd_per_eur(xml: str) -> float:
@@ -515,6 +553,8 @@ def _parse_ecb_quote(xml: str) -> tuple[float, datetime | None]:
     if not match:
         raise ValueError("ECB USD reference rate not found")
     rate = float(match.group(1))
+    if not _is_usable_quote(rate):
+        raise ValueError("ECB USD reference rate is not usable")
     time_match = re.search(r'<Cube\s+time=["\'](\d{4}-\d{2}-\d{2})["\']', xml, re.IGNORECASE)
     observed = (
         datetime.fromisoformat(time_match.group(1)).replace(tzinfo=timezone.utc) if time_match else None
@@ -552,7 +592,7 @@ def _parse_ara_rotterdam_quote(html: str) -> tuple[float, datetime | None]:
         if match:
             value = _parse_decimal_number(match.group(1))
             break
-    if value is None:
+    if value is None or not _is_usable_quote(value):
         raise ValueError("ARA/Rotterdam jet quote not found in public payload")
 
     observed: datetime | None = None
@@ -795,11 +835,18 @@ def _ingest_carbon_market_value(
         return carbon_value
     try:
         cbam_html = _fetch_text(MARKET_SOURCE_URLS["cbam_price"])
-        cbam_eur = _parse_cbam_eur_per_tonne(cbam_html)
+        cbam_eur, cbam_observed = _parse_cbam_quote(cbam_html)
         rate = usd_per_eur
         if rate is None:
             ecb_xml = _fetch_text(MARKET_SOURCE_URLS["ecb_eur_usd"])
-            rate, _observed = _parse_ecb_quote(ecb_xml)
+            rate, ecb_observed = _parse_ecb_quote(ecb_xml)
+        else:
+            sources = details.get("sources", {}) if isinstance(details.get("sources"), dict) else {}
+            ecb_detail = sources.get("ecb", {}) if isinstance(sources.get("ecb"), dict) else {}
+            ecb_observed = ecb_detail.get("observed_at")
+        observed_at = (
+            earliest_datetime(cbam_observed, ecb_observed) if cbam_observed is not None else None
+        )
         carbon_value = _round(cbam_eur * rate, 2)
         _set_source_detail(
             details,
@@ -813,7 +860,7 @@ def _ingest_carbon_market_value(
                 "product_id": "CBAM certificate proxy",
                 "cbam_eur": _round(cbam_eur, 2),
                 "usd_per_eur": _round(rate, 4),
-                "observed_at": isoformat_z(utcnow()),
+                "observed_at": isoformat_z(observed_at) if observed_at else None,
                 "note": "CBAM certificate proxy from the public price page, not an aviation EUA settlement.",
                 "fallback_used": False,
             },

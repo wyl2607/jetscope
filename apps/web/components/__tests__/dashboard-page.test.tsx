@@ -19,7 +19,8 @@ vi.mock('@/lib/sources-read-model', () => ({
   getSourcesReadModel: () => getSourcesReadModel()
 }));
 
-vi.mock('@/lib/product-read-model', () => ({
+vi.mock('@/lib/product-read-model', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/product-read-model')>()),
   getPriceTrendChartReadModel: () => getPriceTrendChartReadModel()
 }));
 
