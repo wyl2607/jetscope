@@ -191,10 +191,6 @@ def test_ingest_jet_market_value_returns_none_and_error_on_bad_fred(
 
 
 @pytest.mark.parametrize("raw", BAD_NUMBERS)
-@pytest.mark.xfail(
-    strict=True,
-    reason="_parse_eia_brent_quote accepts non-finite/non-positive values as quotes (market.py:472)",
-)
 def test_parse_eia_brent_quote_rejects_non_finite_or_non_positive(raw: str) -> None:
     html = EIA_HTML_TEMPLATE.format(value=raw)
 
@@ -202,10 +198,6 @@ def test_parse_eia_brent_quote_rejects_non_finite_or_non_positive(raw: str) -> N
 
 
 @pytest.mark.parametrize("raw", BAD_NUMBERS)
-@pytest.mark.xfail(
-    strict=True,
-    reason="_parse_fred_csv accepts non-finite/non-positive values as quotes (market.py:369)",
-)
 def test_parse_fred_csv_rejects_non_finite_or_non_positive(raw: str) -> None:
     payload = f"observation_date,DCOILBRENTEU\n2026-09-15,{raw}\n"
 
@@ -214,10 +206,6 @@ def test_parse_fred_csv_rejects_non_finite_or_non_positive(raw: str) -> None:
 
 
 @pytest.mark.parametrize("raw", BAD_NUMBERS)
-@pytest.mark.xfail(
-    strict=True,
-    reason="_ingest_brent_market_value publishes non-finite/non-positive EIA cell as status=ok (market.py:652-664)",
-)
 def test_ingest_brent_rejects_bad_eia_number_and_falls_back_to_fred(
     raw: str,
     monkeypatch: pytest.MonkeyPatch,
@@ -238,10 +226,6 @@ def test_ingest_brent_rejects_bad_eia_number_and_falls_back_to_fred(
 
 
 @pytest.mark.parametrize("raw", BAD_NUMBERS)
-@pytest.mark.xfail(
-    strict=True,
-    reason="_ingest_brent_market_value publishes non-finite/non-positive FRED value as status=ok (market.py:672-674)",
-)
 def test_ingest_brent_rejects_bad_fred_number(raw: str, monkeypatch: pytest.MonkeyPatch) -> None:
     details: dict[str, object] = {"sources": {}}
     _use_payloads(
@@ -261,10 +245,6 @@ def test_ingest_brent_rejects_bad_fred_number(raw: str, monkeypatch: pytest.Monk
 
 
 @pytest.mark.parametrize("raw", BAD_NUMBERS)
-@pytest.mark.xfail(
-    strict=True,
-    reason="_ingest_jet_market_value publishes non-finite/non-positive FRED value as status=ok (market.py:703-704)",
-)
 def test_ingest_jet_rejects_non_finite_or_non_positive_fred_number(
     raw: str,
     monkeypatch: pytest.MonkeyPatch,
@@ -338,3 +318,19 @@ def test_brent_stale_within_limit_keeps_prior_observation_date(
     assert brent.observed_at is not None
     assert brent.observed_at.date() == observed_at.date()
     assert snapshot.values["brent_usd_per_bbl"] == 116.15
+
+
+@pytest.mark.parametrize("raw", BAD_NUMBERS)
+def test_parse_fred_csv_uses_previous_valid_row_when_latest_row_is_invalid(raw: str) -> None:
+    payload = f"observation_date,DCOILBRENTEU\n2026-09-14,120.5\n2026-09-15,{raw}\n"
+
+    assert market_service._parse_fred_csv(payload) == ("2026-09-14", 120.5)
+
+
+@pytest.mark.parametrize("raw", BAD_NUMBERS)
+def test_parse_fred_csv_history_uses_previous_valid_row_when_latest_row_is_invalid(raw: str) -> None:
+    payload = f"observation_date,DCOILBRENTEU\n2026-09-14,120.5\n2026-09-15,{raw}\n"
+
+    rows = market_service._parse_fred_csv_history(payload, cutoff=datetime(2026, 9, 1, tzinfo=UTC))
+
+    assert rows == [(datetime(2026, 9, 14, tzinfo=UTC), 120.5)]

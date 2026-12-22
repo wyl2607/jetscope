@@ -1,3 +1,4 @@
+import math
 import os
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
@@ -355,6 +356,10 @@ def _fetch_json(url: str, timeout_s: float | None = None) -> dict:
     return response.json()
 
 
+def _is_usable_quote(value: float) -> bool:
+    return math.isfinite(value) and value > 0
+
+
 def _parse_fred_csv(csv: str) -> tuple[str, float]:
     lines = [line for line in csv.strip().splitlines() if line.strip()]
     rows: list[tuple[str, float]] = []
@@ -366,9 +371,12 @@ def _parse_fred_csv(csv: str) -> tuple[str, float]:
         if raw_value == "." or raw_value == "":
             continue
         try:
-            rows.append((parts[0].strip(), float(raw_value)))
+            value = float(raw_value)
         except ValueError:
             continue
+        if not _is_usable_quote(value):
+            continue
+        rows.append((parts[0].strip(), value))
     if not rows:
         raise ValueError("No usable rows in FRED payload")
     return rows[-1]
@@ -387,6 +395,8 @@ def _parse_fred_csv_history(csv: str, *, cutoff: datetime) -> list[tuple[datetim
             as_of = datetime.fromisoformat(parts[0].strip()).replace(tzinfo=timezone.utc)
             value = float(raw_value)
         except ValueError:
+            continue
+        if not _is_usable_quote(value):
             continue
         if as_of >= cutoff:
             rows.append((as_of, value))
@@ -472,6 +482,8 @@ def _parse_eia_brent_quote(html: str) -> tuple[float, datetime | None] | None:
         value = float(tail[start:end])
     except ValueError:
         return None
+    if not _is_usable_quote(value):
+        return None
     header_dates = _parse_eia_header_dates(html)
     return value, header_dates[0] if header_dates else None
 
@@ -515,6 +527,8 @@ def _parse_ecb_quote(xml: str) -> tuple[float, datetime | None]:
     if not match:
         raise ValueError("ECB USD reference rate not found")
     rate = float(match.group(1))
+    if not _is_usable_quote(rate):
+        raise ValueError("ECB USD reference rate is not usable")
     time_match = re.search(r'<Cube\s+time=["\'](\d{4}-\d{2}-\d{2})["\']', xml, re.IGNORECASE)
     observed = (
         datetime.fromisoformat(time_match.group(1)).replace(tzinfo=timezone.utc) if time_match else None
@@ -552,7 +566,7 @@ def _parse_ara_rotterdam_quote(html: str) -> tuple[float, datetime | None]:
         if match:
             value = _parse_decimal_number(match.group(1))
             break
-    if value is None:
+    if value is None or not _is_usable_quote(value):
         raise ValueError("ARA/Rotterdam jet quote not found in public payload")
 
     observed: datetime | None = None

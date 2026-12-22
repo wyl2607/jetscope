@@ -202,38 +202,43 @@ def test_ara_nan_price_is_rejected_not_an_ok_quote(
     assert detail["quality"] == "missing"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "market.py:539-577 _parse_ara_rotterdam_quote accepts '0' as 0.0; "
-        "market.py:912-932 _ingest_rotterdam_jet_fuel_value and "
-        "market.py:834-854 _ingest_jet_eu_market_value publish it as status=ok"
-    ),
-)
-@pytest.mark.parametrize("ingest", ["rotterdam", "jet_eu"])
 def test_zero_price_is_never_a_status_ok_quote(
     monkeypatch: pytest.MonkeyPatch,
-    ingest: str,
 ) -> None:
     html = '<div data-test="instrument-price-last">0</div><script>{"last_timestamp": 1789430400}</script>'
     monkeypatch.setattr(market_service, "_fetch_text", lambda url, timeout_s=None: html)
-    details: dict[str, object] = {"sources": {}}
     seed_by_key = {item["metric_key"]: float(item["value"]) for item in market_service.DEFAULT_MARKET_METRICS}
 
-    if ingest == "rotterdam":
-        result = market_service._ingest_rotterdam_jet_fuel_value(details, seed_by_key=seed_by_key)
-        detail = details["sources"]["rotterdam_jet_fuel"]
-    else:
-        result = market_service._ingest_jet_eu_market_value(
-            details,
-            brent_value=100.0,
-            seed_by_key=seed_by_key,
-        )
-        detail = details["sources"]["jet_eu_proxy"]
+    rott_details: dict[str, object] = {"sources": {}}
+    rott_result = market_service._ingest_rotterdam_jet_fuel_value(rott_details, seed_by_key=seed_by_key)
+    rott_detail = rott_details["sources"]["rotterdam_jet_fuel"]
+    assert rott_result is None
+    assert rott_detail["source"] == "rotterdam-jet-direct"
+    assert rott_detail["status"] == "error"
+    assert rott_detail["quality"] == "missing"
+    assert rott_detail.get("value") is None
+    assert rott_detail.get("observed_at") is None
+    assert "not found" in rott_detail["error"]
 
-    assert result is None
-    assert detail["status"] != "ok"
-    assert detail.get("quality") != "observed"
+    eu_details: dict[str, object] = {"sources": {}}
+    eu_result = market_service._ingest_jet_eu_market_value(
+        eu_details,
+        brent_value=100.0,
+        seed_by_key=seed_by_key,
+    )
+    eu_detail = eu_details["sources"]["jet_eu_proxy"]
+    expected = round(
+        market_service._derive_jet_eu_proxy_usd_per_l_from_brent(100.0, None),
+        3,
+    )
+    assert eu_result == expected
+    assert eu_detail["value"] == expected
+    assert eu_detail["status"] == "estimated"
+    assert eu_detail["source"] == "brent-derived"
+    assert eu_detail["quality"] == "derived"
+    assert eu_detail.get("observed_at") is None
+    assert eu_detail["fallback_used"] is True
+    assert "not found" in eu_detail["primary_error"]
 
 
 @pytest.mark.parametrize(
