@@ -501,7 +501,7 @@ def _parse_fred_jet_brent_ratio(jet_csv: str, brent_csv: str) -> tuple[float, da
     return ratio, day
 
 
-def _parse_cbam_eur_per_tonne(html: str) -> float:
+def _parse_cbam_quote(html: str) -> tuple[float, datetime | None]:
     text = " ".join(html.replace("&nbsp;", " ").replace("&#160;", " ").split())
     import re
 
@@ -512,7 +512,33 @@ def _parse_cbam_eur_per_tonne(html: str) -> float:
     )
     if not match:
         raise ValueError("CBAM certificate price not found")
-    return float(match.group(4).replace(",", "."))
+    price = float(match.group(4).replace(",", "."))
+    months = {
+        "january": 1,
+        "february": 2,
+        "march": 3,
+        "april": 4,
+        "may": 5,
+        "june": 6,
+        "july": 7,
+        "august": 8,
+        "september": 9,
+        "october": 10,
+        "november": 11,
+        "december": 12,
+    }
+    day_text, month_text, year_text = match.group(3).split()
+    observed: datetime | None = None
+    try:
+        observed = datetime(
+            int(year_text),
+            months[month_text.lower()],
+            int(day_text),
+            tzinfo=timezone.utc,
+        )
+    except (KeyError, ValueError):
+        observed = None
+    return price, observed
 
 
 def _parse_ecb_usd_per_eur(xml: str) -> float:
@@ -809,11 +835,18 @@ def _ingest_carbon_market_value(
         return carbon_value
     try:
         cbam_html = _fetch_text(MARKET_SOURCE_URLS["cbam_price"])
-        cbam_eur = _parse_cbam_eur_per_tonne(cbam_html)
+        cbam_eur, cbam_observed = _parse_cbam_quote(cbam_html)
         rate = usd_per_eur
         if rate is None:
             ecb_xml = _fetch_text(MARKET_SOURCE_URLS["ecb_eur_usd"])
-            rate, _observed = _parse_ecb_quote(ecb_xml)
+            rate, ecb_observed = _parse_ecb_quote(ecb_xml)
+        else:
+            sources = details.get("sources", {}) if isinstance(details.get("sources"), dict) else {}
+            ecb_detail = sources.get("ecb", {}) if isinstance(sources.get("ecb"), dict) else {}
+            ecb_observed = ecb_detail.get("observed_at")
+        observed_at = (
+            earliest_datetime(cbam_observed, ecb_observed) if cbam_observed is not None else None
+        )
         carbon_value = _round(cbam_eur * rate, 2)
         _set_source_detail(
             details,
@@ -827,7 +860,7 @@ def _ingest_carbon_market_value(
                 "product_id": "CBAM certificate proxy",
                 "cbam_eur": _round(cbam_eur, 2),
                 "usd_per_eur": _round(rate, 4),
-                "observed_at": isoformat_z(utcnow()),
+                "observed_at": isoformat_z(observed_at) if observed_at else None,
                 "note": "CBAM certificate proxy from the public price page, not an aviation EUA settlement.",
                 "fallback_used": False,
             },
