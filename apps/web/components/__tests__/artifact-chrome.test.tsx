@@ -528,6 +528,104 @@ describe('artifacts do not draw their own card', () => {
     expect(container.querySelector('h2')).toBeNull();
   });
 
+  it('ClientMarketData labels missing, seed, stale and estimated market metrics honestly and marks live cards as success', async () => {
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/api/market')) {
+        return {
+          ok: true,
+          json: async () => ({
+            generated_at: '2026-08-06T06:00:00Z',
+            source_status: { overall: 'degraded' },
+            values: {
+              brent_usd_per_bbl: null,
+              jet_eu_proxy_usd_per_l: 0,
+              eu_ets_price_eur_per_t: 80,
+              germany_premium_pct: 2.5,
+              rotterdam_jet_fuel_usd_per_l: 0.72
+            }
+          })
+        } as Response;
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          metrics: [
+            {
+              metric_key: 'brent_usd_per_bbl',
+              source_name: 'mock',
+              source_type: 'live_feed',
+              confidence_score: 0.9,
+              fallback_used: false,
+              status: 'missing',
+              region: 'eu',
+              market_scope: 'jet_fuel'
+            },
+            {
+              metric_key: 'jet_eu_proxy_usd_per_l',
+              source_name: 'seed-baseline',
+              source_type: 'seed',
+              confidence_score: 0.1,
+              fallback_used: true,
+              status: 'seed',
+              region: 'eu',
+              market_scope: 'jet_fuel'
+            },
+            {
+              metric_key: 'eu_ets_price_eur_per_t',
+              source_name: 'mock',
+              source_type: 'live_feed',
+              confidence_score: 0.8,
+              fallback_used: true,
+              status: 'stale',
+              region: 'eu',
+              market_scope: 'carbon'
+            },
+            {
+              metric_key: 'rotterdam_jet_fuel_usd_per_l',
+              source_name: 'proxy',
+              source_type: 'proxy',
+              confidence_score: 0.6,
+              fallback_used: true,
+              status: 'estimated',
+              region: 'eu',
+              market_scope: 'jet_fuel'
+            },
+            {
+              metric_key: 'germany_premium_pct',
+              source_name: 'mock',
+              source_type: 'live_feed',
+              confidence_score: 0.9,
+              fallback_used: false,
+              status: 'live',
+              region: 'de',
+              market_scope: 'jet_fuel'
+            }
+          ]
+        })
+      } as Response;
+    });
+
+    const { container } = render(<ClientMarketData />);
+
+    await waitFor(() => {
+      expect(container.textContent).toMatch(/Brent/);
+    });
+
+    expect(container.textContent).not.toMatch(/\$0\.00/);
+    expect(container.textContent).not.toMatch(/\$0\.000/);
+    expect(container.textContent?.match(/Daten fehlen/g)).toHaveLength(2);
+    expect(container.textContent).toMatch(/veraltet/);
+    expect(container.textContent).toMatch(/€80\.00/);
+    expect(container.textContent).toMatch(/\$0\.720/);
+    expect(container.textContent).toMatch(/geschätzt/);
+    expect(container.textContent).toMatch(/\+2\.5%/);
+    const liveCard = Array.from(container.querySelectorAll('div.p-3')).find((card) =>
+      card.textContent?.includes('DE-Aufschlag')
+    );
+    expect(liveCard?.className).toMatch(/border-success/);
+  });
+
   it('ClientBreakevenCalculator renders bare with data', () => {
     const { container } = render(<ClientBreakevenCalculator />);
 
