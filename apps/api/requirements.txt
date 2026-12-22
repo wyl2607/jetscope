@@ -1,13 +1,13 @@
-fastapi==0.163.1
+fastapi==0.168.1
 starlette==1.10.0
-uvicorn[standard]==0.54.0
-sqlalchemy==2.1.8
-psycopg[binary]==3.3.9
+uvicorn[standard]==0.57.0
+sqlalchemy==2.1.10
+psycopg[binary]==3.3.10
 alembic==1.20.1
-pydantic==2.14.3
-pydantic-settings==2.16.3
-httpx==0.28.1
-anthropic==2.8.0
+pydantic==2.14.4
+pydantic-settings==2.16.4
+httpx==0.29.0
+anthropic==2.21.0
 feedparser==6.0.14
 # SQLite support (sqlite3 included in Python, but adding packages for robustness)
 aiosqlite==0.22.1
