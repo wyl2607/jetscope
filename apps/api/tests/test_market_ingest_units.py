@@ -96,3 +96,24 @@ def test_ingest_jet_eu_is_missing_when_public_and_brent_unavailable(monkeypatch)
     assert source_detail.get("value") is None
     assert source_detail["value"] != seed_by_key["jet_eu_proxy_usd_per_l"] if "value" in source_detail else True
     assert float(seed_by_key["jet_eu_proxy_usd_per_l"]) != source_detail.get("value")
+
+
+@pytest.mark.parametrize("raw_rate", ["0", "-1", "NaN"])
+def test_ingest_ecb_rejects_unusable_rate_as_none_and_error(raw_rate: str, monkeypatch) -> None:
+    xml = (
+        '<gesmes:Envelope><Cube time="2026-09-15">'
+        f'<Cube currency="USD" rate="{raw_rate}"/>'
+        "</Cube></gesmes:Envelope>"
+    )
+    monkeypatch.setattr(market_service, "_fetch_text", lambda url, timeout_s=None: xml)
+    details: dict[str, object] = {"sources": {}}
+
+    result = market_service._ingest_ecb_usd_per_eur(details)
+
+    detail = details["sources"]["ecb"]
+    assert result is None
+    assert detail["source"] == "ecb"
+    assert detail["status"] == "error"
+    assert detail["quality"] == "missing"
+    assert detail.get("value") is None
+    assert detail["error"]
