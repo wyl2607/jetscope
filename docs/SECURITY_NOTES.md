@@ -23,4 +23,4 @@ CI runs `npm run audit:python`, which delegates to `python -m pip_audit -r apps/
 The API dependency set intentionally pins patched versions for currently known transitive advisories:
 
 - `fastapi==0.121.0` with explicit `starlette==0.49.1` to avoid Starlette advisories affecting older `0.41.x` releases.
-- `pdfplumber==0.11.9` to pull `pdfminer.six==20251230`, which remediates the known `pdfminer-six` advisories affecting `20231228`.
+- `pdfplumber` was removed: the EASA PDF parser was deleted when the parser was refactored, leaving no code referencing `pdfplumber`, `pdfminer`, or `PIL`, so the dependency is no longer needed. It also pulled in `pillow`, which had an unfixed advisory (`GHSA-rr9w-vmjp-9cg9`) affecting `pillow <= 13.0.0` and failed the CI Python dependency audit.
