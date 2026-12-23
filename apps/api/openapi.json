@@ -343,6 +343,10 @@
       },
       "CpiPassThrough": {
         "properties": {
+          "age_days": {
+            "title": "Age Days",
+            "type": "integer"
+          },
           "cpi_ex_heating_oil_and_motor_fuels_yoy_pct": {
             "title": "Cpi Ex Heating Oil And Motor Fuels Yoy Pct",
             "type": "number"
@@ -387,6 +391,10 @@
           "source_url": {
             "title": "Source Url",
             "type": "string"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
           }
         },
         "required": [
@@ -399,6 +407,8 @@
           "cpi_ex_heating_oil_and_motor_fuels_yoy_pct",
           "motor_fuels_weight_per_mille",
           "motor_fuels_contribution_pp",
+          "age_days",
+          "stale",
           "source_name",
           "source_url"
         ],

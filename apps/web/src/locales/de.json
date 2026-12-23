@@ -395,6 +395,7 @@
     "pump_source": "Bundesdurchschnitt, Woche vom {week}. Quelle:",
     "pump_missing": "Daten des EU Weekly Oil Bulletin noch nicht geladen; es wird kein Schätzwert angezeigt.",
     "inflation_body": "{period}: Verbraucherpreise +{cpi}% ggü. Vorjahr; Kraftstoffe +{fuels}% bei einem Gewicht von {weight}‰, statischer direkter Beitrag rund {contribution} Prozentpunkte; ohne Heizöl und Kraftstoffe {ex}%. (Beitrag = Gewicht × Veränderung, Näherung erster Ordnung, keine amtliche Zerlegung.) Quelle:",
+    "inflation_stale": "Veraltet: Deutscher CPI für {period} ist {days} Tage alt (gerechnet ab Monatsende).",
     "cost_title": "Kosten je 100 km: Diesel vs. Benzin vs. Elektro (Laden zu Hause)",
     "col_vehicle": "Fahrzeug",
     "col_consumption": "Verbrauch (Annahme)",

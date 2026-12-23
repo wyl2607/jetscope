@@ -32,6 +32,9 @@ WOB_SOURCE_NAME = "European Commission Weekly Oil Bulletin, price history (Germa
 # The Bulletin is weekly (Monday prices, published Thursday); daily is plenty.
 REFRESH_INTERVAL = timedelta(hours=24)
 EXCEL_EPOCH = date(1899, 12, 30)
+# Destatis publishes month M around the middle of M+1, so the newest figure is
+# routinely up to about 47 days old before the next one appears.
+CPI_STALE_AFTER_DAYS = 50
 _NS = {
     "m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
     "r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
@@ -167,6 +170,19 @@ def latest_cpi_release() -> dict[str, object] | None:
     with path.open(encoding="utf-8") as handle:
         releases = json.load(handle).get("releases", [])
     return max(releases, key=lambda item: str(item["published_at"]), default=None)
+
+
+def _last_day_of_month(year: int, month: int) -> date:
+    if month == 12:
+        return date(year, 12, 31)
+    return date(year, month + 1, 1) - timedelta(days=1)
+
+
+def cpi_staleness(period: str, today: date) -> tuple[int, bool]:
+    """Age in days since the end of the data month ("YYYY-MM"), and whether it is stale."""
+    year, month = (int(part) for part in period.split("-"))
+    age_days = (today - _last_day_of_month(year, month)).days
+    return age_days, age_days > CPI_STALE_AFTER_DAYS
 
 
 # Example consumptions, not data: the UI labels them as assumptions and lets the reader change them.

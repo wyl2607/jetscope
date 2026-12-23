@@ -44,6 +44,9 @@ export type RoadFuelsGermany = {
     cpi_ex_heating_oil_and_motor_fuels_yoy_pct: number;
     motor_fuels_weight_per_mille: number;
     motor_fuels_contribution_pp: number;
+    // Days from the last day of the data month to today; stale beyond the API's CPI_STALE_AFTER_DAYS.
+    age_days: number;
+    stale: boolean;
     source_name: string;
     source_url: string;
   } | null;

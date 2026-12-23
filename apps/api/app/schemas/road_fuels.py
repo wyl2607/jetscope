@@ -31,6 +31,9 @@ class CpiPassThrough(BaseModel):
     motor_fuels_weight_per_mille: float
     # weight x YoY: a static first-order share of headline CPI, not a Destatis figure.
     motor_fuels_contribution_pp: float
+    # Days from the last day of the data month to today; stale beyond CPI_STALE_AFTER_DAYS.
+    age_days: int
+    stale: bool
     source_name: str
     source_url: str
 

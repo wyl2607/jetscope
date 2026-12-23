@@ -394,6 +394,7 @@
     "pump_source": "National average, week of {week}. Source:",
     "pump_missing": "EU Weekly Oil Bulletin data not loaded yet; no estimate is shown.",
     "inflation_body": "{period}: German CPI {cpi}% YoY; motor fuels {fuels}% YoY at a weight of {weight}‰, a static direct contribution of about {contribution} percentage points; CPI excluding heating oil and motor fuels {ex}%. (Contribution = weight × change, a first-order estimate, not an official decomposition.) Source:",
+    "inflation_stale": "Stale: German CPI for {period} is {days} days old, counted from the end of the data month.",
     "cost_title": "Cost per 100 km: diesel vs petrol vs electric (home charging)",
     "col_vehicle": "Vehicle",
     "col_consumption": "Consumption (assumption)",

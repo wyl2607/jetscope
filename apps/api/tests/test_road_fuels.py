@@ -105,6 +105,40 @@ def test_route_reports_pump_prices_and_cpi_pass_through(fresh_state) -> None:
     # Destatis Aug 2026: weight 30.46 per mille x motor fuels +27.7 % YoY.
     assert body["inflation"]["period"] == "2026-08"
     assert body["inflation"]["motor_fuels_contribution_pp"] == 0.84
+    assert "age_days" in body["inflation"] and "stale" in body["inflation"]
+
+
+def test_cpi_staleness_counts_from_month_end() -> None:
+    # period "2026-08": last day is 2026-08-31.
+    age_days, stale = road_fuels.cpi_staleness("2026-08", date(2026, 10, 20))
+    assert age_days == 50 and stale is False
+    age_days, stale = road_fuels.cpi_staleness("2026-08", date(2026, 10, 21))
+    assert age_days == 51 and stale is True
+
+
+def test_cpi_staleness_december_and_february() -> None:
+    # 2026 is not a leap year: February ends on the 28th.
+    assert road_fuels.cpi_staleness("2026-12", date(2027, 1, 15)) == (15, False)
+    assert road_fuels.cpi_staleness("2026-02", date(2026, 3, 30)) == (30, False)
+
+
+def test_route_reports_cpi_age_and_staleness(fresh_state, monkeypatch: pytest.MonkeyPatch) -> None:
+    client = TestClient(app)
+    road_fuels._state.update(
+        summary=road_fuels.summarize(road_fuels.parse_wob_history(_workbook(_weeks()))),
+        fetched_at=datetime(2026, 9, 23, 12, tzinfo=UTC),
+    )
+    # 2026-08 ends on 2026-08-31; "today" 2026-10-20 is exactly 50 days later -> not stale.
+    monkeypatch.setattr("app.api.routes.road_fuels.utcnow", lambda: datetime(2026, 10, 20, 12, tzinfo=UTC))
+    body = client.get("/v1/road-fuels/germany").json()
+    assert body["inflation"]["period"] == "2026-08"
+    assert body["inflation"]["age_days"] == 50
+    assert body["inflation"]["stale"] is False
+
+    monkeypatch.setattr("app.api.routes.road_fuels.utcnow", lambda: datetime(2026, 10, 21, 12, tzinfo=UTC))
+    body = client.get("/v1/road-fuels/germany").json()
+    assert body["inflation"]["age_days"] == 51
+    assert body["inflation"]["stale"] is True
 
 
 def test_cost_per_100km_uses_pump_prices_and_sourced_household_power(fresh_state) -> None:

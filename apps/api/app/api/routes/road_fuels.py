@@ -35,9 +35,12 @@ def get_germany_road_fuels(
     release = road_fuels.latest_cpi_release()
     inflation = None
     if release is not None:
+        age_days, stale = road_fuels.cpi_staleness(release["period"], utcnow().date())
         fields = {key: value for key, value in release.items() if key in CpiPassThrough.model_fields}
         inflation = CpiPassThrough(
             **fields,
+            age_days=age_days,
+            stale=stale,
             motor_fuels_contribution_pp=round(
                 release["motor_fuels_weight_per_mille"] / 1000 * release["motor_fuels_yoy_pct"], 2
             ),
