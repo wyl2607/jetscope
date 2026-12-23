@@ -900,3 +900,320 @@ def test_resolve_fossil_jet_does_not_take_first_positive_after_reject() -> None:
                 "jet": {"quality": "seed", "source": "seed-baseline", "status": "seed"},
             },
         )
+
+
+def test_history_treats_old_brent_derived_rotterdam_rows_as_the_proxy_series() -> None:
+    latest = datetime(2026, 9, 14, tzinfo=UTC)
+    engine = create_engine("sqlite:///:memory:", future=True)
+    Base.metadata.create_all(bind=engine)
+    with Session(engine) as db:
+        for days_ago, value in ((1, 0.80), (7, 0.75), (31, 0.70)):
+            db.add(
+                MarketSnapshot(
+                    source_key="rotterdam_jet_fuel",
+                    metric_key="rotterdam_jet_fuel_usd_per_l",
+                    value=value,
+                    unit="USD/L",
+                    as_of=latest - timedelta(days=days_ago),
+                    payload={
+                        "quality": "derived",
+                        "source": "brent-derived",
+                        "quote_kind": "futures",
+                        "product_id": "ICE Jet CIF NWE Cargoes Future",
+                    },
+                )
+            )
+        db.add(
+            MarketSnapshot(
+                source_key="rotterdam_jet_fuel",
+                metric_key="rotterdam_jet_fuel_usd_per_l",
+                value=0.82,
+                unit="USD/L",
+                as_of=latest,
+                payload={
+                    "quality": "derived",
+                    "source": "brent-derived",
+                    "quote_kind": "proxy",
+                    "product_id": "Brent-derived Rotterdam jet proxy",
+                },
+            )
+        )
+        db.commit()
+        history = market_service.build_market_history_response(
+            db,
+            window_days=60,
+            start=latest - timedelta(days=40),
+            end=latest + timedelta(days=1),
+        )
+
+    metric = history.metrics["rotterdam_jet_fuel_usd_per_l"]
+    assert metric.change_pct_1d == pytest.approx(2.5)
+    assert metric.change_pct_7d == pytest.approx(9.333)
+    assert metric.change_pct_30d == pytest.approx(17.143)
+    assert [p.value for p in metric.points] == [pytest.approx(0.70), pytest.approx(0.75), pytest.approx(0.80), pytest.approx(0.82)]
+    assert all(p.quote_kind == "proxy" for p in metric.points)
+    assert all(p.product_id == "Brent-derived Rotterdam jet proxy" for p in metric.points)
+
+
+def test_history_does_not_use_ice_rows_as_baseline_for_brent_derived_rotterdam() -> None:
+    latest = datetime(2026, 9, 14, tzinfo=UTC)
+    engine = create_engine("sqlite:///:memory:", future=True)
+    Base.metadata.create_all(bind=engine)
+    with Session(engine) as db:
+        for days_ago, value in ((1, 0.88), (7, 0.85)):
+            db.add(
+                MarketSnapshot(
+                    source_key="rotterdam_jet_fuel",
+                    metric_key="rotterdam_jet_fuel_usd_per_l",
+                    value=value,
+                    unit="USD/L",
+                    as_of=latest - timedelta(days=days_ago),
+                    payload={
+                        "quality": "observed",
+                        "source": "rotterdam-jet-direct",
+                        "quote_kind": "futures",
+                        "product_id": "ICE Jet CIF NWE Cargoes Future",
+                    },
+                )
+            )
+        db.add(
+            MarketSnapshot(
+                source_key="rotterdam_jet_fuel",
+                metric_key="rotterdam_jet_fuel_usd_per_l",
+                value=0.82,
+                unit="USD/L",
+                as_of=latest,
+                payload={
+                    "quality": "derived",
+                    "source": "brent-derived",
+                    "quote_kind": "proxy",
+                    "product_id": "Brent-derived Rotterdam jet proxy",
+                },
+            )
+        )
+        db.commit()
+        history = market_service.build_market_history_response(
+            db,
+            window_days=60,
+            start=latest - timedelta(days=40),
+            end=latest + timedelta(days=1),
+        )
+
+    metric = history.metrics["rotterdam_jet_fuel_usd_per_l"]
+    assert metric.change_pct_1d is None
+    assert metric.change_pct_7d is None
+    assert metric.change_pct_30d is None
+    ice_points = [p for p in metric.points if p.value != pytest.approx(0.82)]
+    assert len(ice_points) == 2
+    assert all(p.quote_kind == "futures" for p in ice_points)
+    assert all(p.product_id == "ICE Jet CIF NWE Cargoes Future" for p in ice_points)
+    assert all(p.source == "rotterdam-jet-direct" for p in ice_points)
+    latest_point = metric.points[-1]
+    assert latest_point.quote_kind == "proxy"
+    assert latest_point.product_id == "Brent-derived Rotterdam jet proxy"
+
+
+def test_history_ice_only_rotterdam_still_computes_changes_and_keeps_ice_label() -> None:
+    latest = datetime(2026, 9, 14, tzinfo=UTC)
+    engine = create_engine("sqlite:///:memory:", future=True)
+    Base.metadata.create_all(bind=engine)
+    with Session(engine) as db:
+        for days_ago, value in ((1, 0.88), (7, 0.85), (31, 0.80)):
+            db.add(
+                MarketSnapshot(
+                    source_key="rotterdam_jet_fuel",
+                    metric_key="rotterdam_jet_fuel_usd_per_l",
+                    value=value,
+                    unit="USD/L",
+                    as_of=latest - timedelta(days=days_ago),
+                    payload={
+                        "quality": "observed",
+                        "source": "rotterdam-jet-direct",
+                        "quote_kind": "futures",
+                        "product_id": "ICE Jet CIF NWE Cargoes Future",
+                    },
+                )
+            )
+        db.add(
+            MarketSnapshot(
+                source_key="rotterdam_jet_fuel",
+                metric_key="rotterdam_jet_fuel_usd_per_l",
+                value=0.90,
+                unit="USD/L",
+                as_of=latest,
+                payload={
+                    "quality": "observed",
+                    "source": "rotterdam-jet-direct",
+                    "quote_kind": "futures",
+                    "product_id": "ICE Jet CIF NWE Cargoes Future",
+                },
+            )
+        )
+        db.commit()
+        history = market_service.build_market_history_response(
+            db,
+            window_days=60,
+            start=latest - timedelta(days=40),
+            end=latest + timedelta(days=1),
+        )
+
+    metric = history.metrics["rotterdam_jet_fuel_usd_per_l"]
+    assert metric.change_pct_1d == pytest.approx(2.273)
+    assert metric.change_pct_7d == pytest.approx(5.882)
+    assert metric.change_pct_30d == pytest.approx(12.5)
+    assert all(p.quote_kind == "futures" for p in metric.points)
+    assert all(p.product_id == "ICE Jet CIF NWE Cargoes Future" for p in metric.points)
+    assert all(p.source == "rotterdam-jet-direct" for p in metric.points)
+
+
+def test_history_eu_jet_proxy_and_carbon_keep_their_labels_and_changes() -> None:
+    latest = datetime(2026, 9, 14, tzinfo=UTC)
+    engine = create_engine("sqlite:///:memory:", future=True)
+    Base.metadata.create_all(bind=engine)
+    with Session(engine) as db:
+        for days_ago, jet_value, carbon_value in ((7, 0.80, 80.0), (1, 0.88, 90.0)):
+            db.add(
+                MarketSnapshot(
+                    source_key="jet_ara_rotterdam_public",
+                    metric_key="jet_eu_proxy_usd_per_l",
+                    value=jet_value,
+                    unit="USD/L",
+                    as_of=latest - timedelta(days=days_ago),
+                    payload={
+                        "quality": "derived",
+                        "source": "brent-derived",
+                        "quote_kind": "proxy",
+                        "product_id": "Brent-derived EU jet proxy",
+                    },
+                )
+            )
+            db.add(
+                MarketSnapshot(
+                    source_key="cbam_proxy",
+                    metric_key="carbon_proxy_usd_per_t",
+                    value=carbon_value,
+                    unit="USD/tCO2",
+                    as_of=latest - timedelta(days=days_ago),
+                    payload={
+                        "quality": "derived",
+                        "source": "eua+ecb",
+                        "quote_kind": "proxy",
+                        "product_id": "EUA converted with ECB FX",
+                    },
+                )
+            )
+        db.add(
+            MarketSnapshot(
+                source_key="jet_ara_rotterdam_public",
+                metric_key="jet_eu_proxy_usd_per_l",
+                value=0.90,
+                unit="USD/L",
+                as_of=latest,
+                payload={
+                    "quality": "derived",
+                    "source": "brent-derived",
+                    "quote_kind": "proxy",
+                    "product_id": "Brent-derived EU jet proxy",
+                },
+            )
+        )
+        db.add(
+            MarketSnapshot(
+                source_key="cbam_proxy",
+                metric_key="carbon_proxy_usd_per_t",
+                value=95.0,
+                unit="USD/tCO2",
+                as_of=latest,
+                payload={
+                    "quality": "derived",
+                    "source": "eua+ecb",
+                    "quote_kind": "proxy",
+                    "product_id": "EUA converted with ECB FX",
+                },
+            )
+        )
+        db.commit()
+        history = market_service.build_market_history_response(
+            db,
+            window_days=60,
+            start=latest - timedelta(days=40),
+            end=latest + timedelta(days=1),
+        )
+
+    jet = history.metrics["jet_eu_proxy_usd_per_l"]
+    assert jet.change_pct_1d == pytest.approx(2.273)
+    assert jet.change_pct_7d == pytest.approx(12.5)
+    assert all(p.product_id == "Brent-derived EU jet proxy" for p in jet.points)
+    assert all(p.quote_kind == "proxy" for p in jet.points)
+    assert all(p.source == "brent-derived" for p in jet.points)
+
+    carbon = history.metrics["carbon_proxy_usd_per_t"]
+    assert carbon.change_pct_1d == pytest.approx(5.556)
+    assert carbon.change_pct_7d == pytest.approx(18.75)
+    assert all(p.product_id == "EUA converted with ECB FX" for p in carbon.points)
+    assert all(p.quote_kind == "proxy" for p in carbon.points)
+    assert all(p.source == "eua+ecb" for p in carbon.points)
+
+
+def test_history_read_does_not_modify_stored_payloads() -> None:
+    latest = datetime(2026, 9, 14, tzinfo=UTC)
+    engine = create_engine("sqlite:///:memory:", future=True)
+    Base.metadata.create_all(bind=engine)
+    old_payload = {
+        "quality": "derived",
+        "source": "brent-derived",
+        "quote_kind": "futures",
+        "product_id": "ICE Jet CIF NWE Cargoes Future",
+    }
+    new_payload = {
+        "quality": "derived",
+        "source": "brent-derived",
+        "quote_kind": "proxy",
+        "product_id": "Brent-derived Rotterdam jet proxy",
+    }
+    with Session(engine) as db:
+        db.add(
+            MarketSnapshot(
+                source_key="rotterdam_jet_fuel",
+                metric_key="rotterdam_jet_fuel_usd_per_l",
+                value=0.80,
+                unit="USD/L",
+                as_of=latest - timedelta(days=1),
+                payload=dict(old_payload),
+            )
+        )
+        db.add(
+            MarketSnapshot(
+                source_key="rotterdam_jet_fuel",
+                metric_key="rotterdam_jet_fuel_usd_per_l",
+                value=0.82,
+                unit="USD/L",
+                as_of=latest,
+                payload=dict(new_payload),
+            )
+        )
+        db.commit()
+        rows_query = (
+            select(MarketSnapshot)
+            .where(MarketSnapshot.metric_key == "rotterdam_jet_fuel_usd_per_l")
+            .order_by(MarketSnapshot.as_of.asc())
+        )
+        before = [
+            (row.as_of, row.value, row.source_key, dict(row.payload))
+            for row in db.scalars(rows_query)
+        ]
+        market_service.build_market_history_response(
+            db,
+            window_days=60,
+            start=latest - timedelta(days=40),
+            end=latest + timedelta(days=1),
+        )
+        db.expire_all()
+        after = [
+            (row.as_of, row.value, row.source_key, dict(row.payload))
+            for row in db.scalars(rows_query)
+        ]
+
+    assert after == before
+    assert after[0][3]["quote_kind"] == "futures"
+    assert after[0][3]["product_id"] == "ICE Jet CIF NWE Cargoes Future"
