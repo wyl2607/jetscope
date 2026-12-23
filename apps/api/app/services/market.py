@@ -1796,7 +1796,25 @@ def _estimate_from_inputs(
             now=now,
         )
     observed = _oldest_as_of(*inputs)
-    fields = _copy_source_context({**base, "source": source})
+    extra: dict[str, object] = {}
+    if detail_key == "carbon":
+        eu_ets, fx = inputs
+        extra["raw_eur_per_t"] = eu_ets.get("value")
+        extra["usd_per_eur"] = fx.get("value")
+    fields = _copy_source_context(
+        {
+            "source": source,
+            "quote_kind": "proxy",
+            "product_id": {
+                "rotterdam_jet_fuel": "Brent-derived Rotterdam jet proxy",
+                "jet_eu_proxy": "Brent-derived EU jet proxy",
+                "carbon": "EUA converted with ECB FX",
+            }[detail_key],
+            "error": base.get("error"),
+            "fetched_at": base.get("fetched_at"),
+            **extra,
+        }
+    )
     return _public_detail(
         detail_key,
         status="estimated",
@@ -1976,6 +1994,25 @@ def _materialize_public_details(
             ),
             "lag_minutes": int(raw["lag_minutes"]) if raw.get("lag_minutes") is not None else (base.lag_minutes if base else None),
         }
+        if status == "estimated":
+            # base may still carry the failed direct quote's identity.
+            for field in (
+                "quote_kind",
+                "product_id",
+                "published_at",
+                "cbam_eur",
+                "usd_per_eur",
+                "raw_usd_per_metric_ton",
+                "raw_eur_per_t",
+                "usd_per_t",
+            ):
+                updates[field] = raw.get(field)
+            updates["freshness"] = quote_freshness(
+                quality=str(updates["quality"]),
+                observed_at=as_of,
+                lag_minutes=updates["lag_minutes"] if isinstance(updates["lag_minutes"], int) else None,
+                now=utcnow(),
+            )
         if base is not None:
             merged[key] = base.model_copy(update=updates)
             continue

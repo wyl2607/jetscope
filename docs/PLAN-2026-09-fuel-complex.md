@@ -1,6 +1,6 @@
 # Fuel Complex & SAF market layer (2026-09)
 
-Status: Phase A, B1/B3/B4, C1–C4, threshold alerts and the airline decision matrix are merged on main, including #427 (EASA 400-day expiry + `saf_allowance`), #431 (unrounded 15 % gate) and #439 (A4 ratio from FRED). Production still serves 1d0bc37 (deployed 2026-10-19), so #427/#431/#439 await a full `--rebuild` deploy; the public host has also been unreachable since 2026-11-07 (Cloudflare 301 loop, see `INCIDENT_LOG.md`). B2 blocked: no licensable public HVO100 series (see `docs/research/hvo-price-sources-2026-10.md`). Owner: Claude (design/review), user (merge/deploy).
+Status: Phase A, B1/B3/B4, C1–C4, threshold alerts and the airline decision matrix are merged on main, including #427 (EASA 400-day expiry + `saf_allowance`), #431 (unrounded 15 % gate) and #439 (A4 ratio from FRED). Production serves e7e638a (checked 2026-12-23), which includes #427/#431/#439; the later commits on main await a full `--rebuild` deploy; the 301 loop ended on 2026-12-22 (see `INCIDENT_LOG.md`). B2 blocked: no licensable public HVO100 series (see `docs/research/hvo-price-sources-2026-10.md`). Owner: Claude (design/review), user (merge/deploy).
 
 ## Goal
 

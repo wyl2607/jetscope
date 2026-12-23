@@ -548,6 +548,342 @@ def test_seed_fx_and_eua_are_not_selected_as_live_cost_inputs() -> None:
     assert eua["usable_for_cost"] is False
 
 
+def test_failed_ice_fetch_with_ice_identity_estimates_derived_rotterdam() -> None:
+    now = datetime(2026, 9, 23, 10, 0, tzinfo=UTC)
+    engine = create_engine("sqlite:///:memory:", future=True)
+    Base.metadata.create_all(bind=engine)
+    brent_value = 100.0
+    expected = round(market_service._derive_jet_eu_proxy_usd_per_l_from_brent(brent_value, None), 3)
+    sources = {
+        "brent": {
+            "source": "eia",
+            "status": "ok",
+            "quality": "observed",
+            "value": brent_value,
+            "observed_at": market_service.isoformat_z(now - timedelta(hours=1)),
+        },
+        "rotterdam_jet_fuel": {
+            "source": "rotterdam-jet-direct",
+            "status": "error",
+            "quality": "missing",
+            "region": "eu",
+            "market_scope": "ice_jet_cif_nwe_futures",
+            "lag_minutes": 240,
+            "confidence_score": 0.82,
+            "quote_kind": "futures",
+            "product_id": "ICE Jet CIF NWE Cargoes Future",
+            "raw_usd_per_metric_ton": 812.5,
+            "published_at": market_service.isoformat_z(now - timedelta(hours=2)),
+            "usd_per_t": 812.5,
+            "error": "ICE page unavailable",
+        },
+    }
+
+    with Session(engine) as db:
+        values, published = market_service._apply_public_quote_policy(db, sources, now=now)
+
+    detail = published["rotterdam_jet_fuel"]
+    assert values["rotterdam_jet_fuel_usd_per_l"] == expected
+    assert detail["status"] == "estimated"
+    assert detail["source"] == "brent-derived"
+    assert detail["region"] == "eu"
+    assert detail["market_scope"] == "derived_proxy"
+    assert detail["lag_minutes"] == 1440
+    assert detail["confidence_score"] == pytest.approx(0.65)
+    assert detail["quote_kind"] == "proxy"
+    assert detail["product_id"] == "Brent-derived Rotterdam jet proxy"
+    assert detail.get("cbam_eur") is None
+    assert detail.get("raw_usd_per_metric_ton") is None
+    assert detail.get("published_at") is None
+    assert detail.get("usd_per_t") is None
+    assert detail.get("error") == "ICE page unavailable"
+
+
+def test_too_old_ara_quote_estimates_jet_eu_proxy_with_derived_identity() -> None:
+    now = datetime(2026, 9, 23, 10, 0, tzinfo=UTC)
+    engine = create_engine("sqlite:///:memory:", future=True)
+    Base.metadata.create_all(bind=engine)
+    brent_value = 100.0
+    expected = round(market_service._derive_jet_eu_proxy_usd_per_l_from_brent(brent_value, None), 3)
+    sources = {
+        "brent": {
+            "source": "eia",
+            "status": "ok",
+            "quality": "observed",
+            "value": brent_value,
+            "observed_at": market_service.isoformat_z(now - timedelta(hours=1)),
+        },
+        "jet_eu_proxy": {
+            "source": "ara-rotterdam-public",
+            "status": "ok",
+            "quality": "observed",
+            "value": 0.88,
+            "observed_at": market_service.isoformat_z(now - timedelta(days=20)),
+            "region": "eu",
+            "market_scope": "ice_jet_cif_nwe_futures",
+            "lag_minutes": 1440,
+            "confidence_score": 0.76,
+            "quote_kind": "futures",
+            "product_id": "ICE Jet CIF NWE Cargoes Future",
+            "raw_usd_per_metric_ton": 812.5,
+        },
+    }
+
+    with Session(engine) as db:
+        values, published = market_service._apply_public_quote_policy(db, sources, now=now)
+
+    detail = published["jet_eu_proxy"]
+    assert values["jet_eu_proxy_usd_per_l"] == expected
+    assert detail["status"] == "estimated"
+    assert detail["source"] == "brent-derived"
+    assert detail["market_scope"] == "derived_proxy"
+    assert detail["lag_minutes"] == 1440
+    assert detail["confidence_score"] == pytest.approx(0.65)
+    assert detail["quote_kind"] == "proxy"
+    assert detail["product_id"] == "Brent-derived EU jet proxy"
+    assert detail.get("raw_usd_per_metric_ton") is None
+    assert detail.get("published_at") is None
+    assert detail.get("usd_per_t") is None
+
+
+def test_stale_cbam_base_with_live_eua_and_ecb_estimates_carbon_proxy_identity() -> None:
+    now = datetime(2026, 9, 23, 10, 0, tzinfo=UTC)
+    engine = create_engine("sqlite:///:memory:", future=True)
+    Base.metadata.create_all(bind=engine)
+    eu_ets_value = 80.0
+    fx_value = 1.12
+    sources = {
+        "eu_ets": {
+            "source": "eex-eua-auction",
+            "status": "ok",
+            "quality": "observed",
+            "value": eu_ets_value,
+            "raw_eur_per_t": eu_ets_value,
+            "observed_at": market_service.isoformat_z(now - timedelta(hours=1)),
+            "quote_kind": "auction",
+            "product_id": "EEX EUA primary auction",
+        },
+        "ecb": {
+            "source": "ecb",
+            "status": "ok",
+            "quality": "observed",
+            "value": fx_value,
+            "usd_per_eur": fx_value,
+            "observed_at": market_service.isoformat_z(now - timedelta(hours=1)),
+            "quote_kind": "reference",
+            "product_id": "ECB EUR/USD reference",
+        },
+        "carbon": {
+            "source": "cbam+ecb",
+            "status": "ok",
+            "quality": "observed",
+            "value": round(75.36 * 1.10, 2),
+            "observed_at": market_service.isoformat_z(now - timedelta(days=12)),
+            "published_at": market_service.isoformat_z(now - timedelta(days=12)),
+            "cbam_eur": 75.36,
+            "usd_per_eur": 1.10,
+            "quote_kind": "proxy",
+            "product_id": "CBAM certificate proxy",
+        },
+    }
+
+    with Session(engine) as db:
+        values, published = market_service._apply_public_quote_policy(db, sources, now=now)
+
+    detail = published["carbon"]
+    assert values["carbon_proxy_usd_per_t"] == round(eu_ets_value * fx_value, 2)
+    assert detail["status"] == "estimated"
+    assert detail["source"] == "eua+ecb"
+    assert detail["region"] == "eu"
+    assert detail["market_scope"] == "carbon_ets_fx_converted"
+    assert detail["lag_minutes"] == 1440
+    assert detail["confidence_score"] == pytest.approx(0.7)
+    assert detail["quote_kind"] == "proxy"
+    assert detail["product_id"] == "EUA converted with ECB FX"
+    assert detail.get("cbam_eur") is None
+    assert detail.get("usd_per_eur") == pytest.approx(fx_value)
+    assert detail.get("raw_eur_per_t") == pytest.approx(eu_ets_value)
+    assert detail.get("published_at") is None
+    assert detail.get("usd_per_t") is None
+
+
+def test_persisted_estimated_rotterdam_republishes_with_derived_identity() -> None:
+    engine = create_engine("sqlite:///:memory:", future=True)
+    Base.metadata.create_all(bind=engine)
+    now = datetime.now(UTC)
+    brent_value = 100.0
+    expected = round(market_service._derive_jet_eu_proxy_usd_per_l_from_brent(brent_value, None), 3)
+    observed_at = now - timedelta(days=2)
+    published_at = now - timedelta(days=2, hours=1)
+    sources = {
+        "brent": {
+            "source": "eia",
+            "status": "ok",
+            "quality": "observed",
+            "value": brent_value,
+            "observed_at": market_service.isoformat_z(observed_at),
+        },
+        "rotterdam_jet_fuel": {
+            "source": "brent-derived",
+            "status": "estimated",
+            "quality": "derived",
+            "value": 0.657,
+            "region": "eu",
+            "market_scope": "ice_jet_cif_nwe_futures",
+            "lag_minutes": 240,
+            "confidence_score": 0.82,
+            "quote_kind": "futures",
+            "product_id": "ICE Jet CIF NWE Cargoes Future",
+            "raw_usd_per_metric_ton": 812.5,
+            "observed_at": market_service.isoformat_z(observed_at),
+            "published_at": market_service.isoformat_z(published_at),
+        },
+    }
+
+    with Session(engine) as db:
+        db.add(
+            MarketRefreshRun(
+                refreshed_at=now,
+                source_status="degraded",
+                ingest="live-refresh",
+                sources=sources,
+            )
+        )
+        db.add(
+            MarketSnapshot(
+                source_key="rotterdam_jet_fuel",
+                metric_key="rotterdam_jet_fuel_usd_per_l",
+                value=0.657,
+                unit="USD/L",
+                as_of=now,
+                payload={
+                    "quality": "derived",
+                    "source": "brent-derived",
+                    "observed_at": market_service.isoformat_z(observed_at),
+                    "published_at": market_service.isoformat_z(published_at),
+                    "quote_kind": "futures",
+                    "product_id": "ICE Jet CIF NWE Cargoes Future",
+                },
+            )
+        )
+        db.commit()
+        snapshot = market_service.build_market_snapshot_response(db)
+
+    detail = snapshot.source_details["rotterdam_jet_fuel"]
+    assert snapshot.values["rotterdam_jet_fuel_usd_per_l"] == expected
+    assert detail.status == "estimated"
+    assert detail.source == "brent-derived"
+    assert detail.region == "eu"
+    assert detail.market_scope == "derived_proxy"
+    assert detail.lag_minutes == 1440
+    assert detail.confidence_score == pytest.approx(0.65)
+    assert detail.quote_kind == "proxy"
+    assert detail.product_id == "Brent-derived Rotterdam jet proxy"
+    assert detail.raw_usd_per_metric_ton is None
+    assert detail.raw_eur_per_t is None
+    assert detail.cbam_eur is None
+    assert detail.usd_per_eur is None
+    assert detail.usd_per_t is None
+    assert detail.published_at is None
+    assert detail.freshness == "stale"
+
+
+def test_snapshot_live_ice_quote_keeps_identity_and_raw_value() -> None:
+    engine = create_engine("sqlite:///:memory:", future=True)
+    Base.metadata.create_all(bind=engine)
+    now = datetime.now(UTC)
+    observed_at = now - timedelta(hours=1)
+    raw_value = 812.5
+    value = round(market_service._to_usd_per_l_from_usd_per_metric_ton(raw_value), 3)
+    sources = {
+        "rotterdam_jet_fuel": {
+            "source": "rotterdam-jet-direct",
+            "status": "ok",
+            "quality": "observed",
+            "value": value,
+            "region": "eu",
+            "market_scope": "ice_jet_cif_nwe_futures",
+            "lag_minutes": 240,
+            "confidence_score": 0.82,
+            "quote_kind": "futures",
+            "product_id": "ICE Jet CIF NWE Cargoes Future",
+            "raw_usd_per_metric_ton": raw_value,
+            "observed_at": market_service.isoformat_z(observed_at),
+            "published_at": market_service.isoformat_z(observed_at),
+        },
+    }
+
+    with Session(engine) as db:
+        db.add(
+            MarketRefreshRun(
+                refreshed_at=now,
+                source_status="ok",
+                ingest="live-refresh",
+                sources=sources,
+            )
+        )
+        db.add(
+            MarketSnapshot(
+                source_key="rotterdam_jet_fuel",
+                metric_key="rotterdam_jet_fuel_usd_per_l",
+                value=value,
+                unit="USD/L",
+                as_of=observed_at,
+                payload={
+                    "quality": "observed",
+                    "source": "rotterdam-jet-direct",
+                    "observed_at": market_service.isoformat_z(observed_at),
+                    "published_at": market_service.isoformat_z(observed_at),
+                    "quote_kind": "futures",
+                    "product_id": "ICE Jet CIF NWE Cargoes Future",
+                },
+            )
+        )
+        db.commit()
+        snapshot = market_service.build_market_snapshot_response(db)
+
+    detail = snapshot.source_details["rotterdam_jet_fuel"]
+    assert snapshot.values["rotterdam_jet_fuel_usd_per_l"] == value
+    assert detail.status == "live"
+    assert detail.market_scope == "ice_jet_cif_nwe_futures"
+    assert detail.quote_kind == "futures"
+    assert detail.product_id == "ICE Jet CIF NWE Cargoes Future"
+    assert detail.raw_usd_per_metric_ton == pytest.approx(raw_value)
+
+
+def test_successful_direct_ice_quote_keeps_ice_identity() -> None:
+    now = datetime(2026, 9, 23, 10, 0, tzinfo=UTC)
+    engine = create_engine("sqlite:///:memory:", future=True)
+    Base.metadata.create_all(bind=engine)
+    sources = {
+        "rotterdam_jet_fuel": {
+            "source": "rotterdam-jet-direct",
+            "status": "ok",
+            "quality": "observed",
+            "value": round(market_service._to_usd_per_l_from_usd_per_metric_ton(812.5), 3),
+            "observed_at": market_service.isoformat_z(now - timedelta(hours=1)),
+            "quote_kind": "futures",
+            "product_id": "ICE Jet CIF NWE Cargoes Future",
+            "raw_usd_per_metric_ton": 812.5,
+            "published_at": market_service.isoformat_z(now - timedelta(hours=1)),
+        }
+    }
+
+    with Session(engine) as db:
+        values, published = market_service._apply_public_quote_policy(db, sources, now=now)
+
+    detail = published["rotterdam_jet_fuel"]
+    assert values["rotterdam_jet_fuel_usd_per_l"] == detail["value"]
+    assert detail["status"] == "live"
+    assert detail["source"] == "rotterdam-jet-direct"
+    assert detail["market_scope"] == "ice_jet_cif_nwe_futures"
+    assert detail["lag_minutes"] == 240
+    assert detail["confidence_score"] == pytest.approx(0.82)
+    assert detail["quote_kind"] == "futures"
+    assert detail["product_id"] == "ICE Jet CIF NWE Cargoes Future"
+    assert detail["raw_usd_per_metric_ton"] == pytest.approx(812.5)
+
+
 def test_resolve_fossil_jet_does_not_take_first_positive_after_reject() -> None:
     from app.api.routes.analysis import _resolve_fossil_jet_usd_per_l
 
