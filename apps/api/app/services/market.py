@@ -162,6 +162,11 @@ REAL_OBSERVATION_QUALITIES = frozenset({"observed", "stale"})
 ROTTERDAM_FROM_BRENT_PREFIX = "Rotterdam jet USD/L = Brent USD/bbl / 158.987294928 L/bbl"
 JET_EU_FROM_BRENT_PREFIX = "EU jet proxy USD/L = Brent USD/bbl / 158.987294928 L/bbl"
 CARBON_FROM_EUA_FX_METHOD = "carbon proxy USD/t = EU ETS auction EUR/t × ECB USD per EUR"
+ESTIMATE_PRODUCT_IDS: dict[str, str] = {
+    "rotterdam_jet_fuel": "Brent-derived Rotterdam jet proxy",
+    "jet_eu_proxy": "Brent-derived EU jet proxy",
+    "carbon": "EUA converted with ECB FX",
+}
 EXCEL_SERIAL_EPOCH = datetime(1899, 12, 30, tzinfo=timezone.utc)
 
 MARKET_REFRESH_LOCK_KEY = 24041801
@@ -1805,11 +1810,7 @@ def _estimate_from_inputs(
         {
             "source": source,
             "quote_kind": "proxy",
-            "product_id": {
-                "rotterdam_jet_fuel": "Brent-derived Rotterdam jet proxy",
-                "jet_eu_proxy": "Brent-derived EU jet proxy",
-                "carbon": "EUA converted with ECB FX",
-            }[detail_key],
+            "product_id": ESTIMATE_PRODUCT_IDS[detail_key],
             "error": base.get("error"),
             "fetched_at": base.get("fetched_at"),
             **extra,
@@ -2606,13 +2607,26 @@ def _snapshot_quality(payload: object) -> str:
     return snapshot_quality(payload if isinstance(payload, dict) else None)
 
 
-def _series_fields(payload: object, source_key: str | None, unit: str) -> dict[str, str | None]:
+def _series_fields(
+    payload: object,
+    source_key: str | None,
+    unit: str,
+    *,
+    metric_key: str | None = None,
+) -> dict[str, str | None]:
     body = payload if isinstance(payload, dict) else {}
+    quote_kind = str(body["quote_kind"]) if body.get("quote_kind") else None
+    product_id = str(body["product_id"]) if body.get("product_id") else None
+    # Rows stored before #473 carry the failed ICE quote's label, so normalise them
+    # here and keep same_comparable_series unchanged.
+    if metric_key == "rotterdam_jet_fuel_usd_per_l" and body.get("source") == "brent-derived":
+        quote_kind = "proxy"
+        product_id = ESTIMATE_PRODUCT_IDS["rotterdam_jet_fuel"]
     return {
         "quality": _snapshot_quality(body),
         "source": str(body.get("source") or source_key or "") or None,
-        "quote_kind": str(body["quote_kind"]) if body.get("quote_kind") else None,
-        "product_id": str(body["product_id"]) if body.get("product_id") else None,
+        "quote_kind": quote_kind,
+        "product_id": product_id,
         "unit": unit,
     }
 
@@ -2691,7 +2705,7 @@ def build_market_history_response(
         )
         rows: list[HistoryRow] = []
         for as_of, value, unit, payload, source_key in db.execute(statement).all():
-            fields = _series_fields(payload, source_key, str(unit))
+            fields = _series_fields(payload, source_key, str(unit), metric_key=metric_key)
             rows.append(
                 (
                     _ensure_utc_datetime(as_of),
@@ -2715,7 +2729,7 @@ def build_market_history_response(
         )
         if row is None:
             return None
-        fields = _series_fields(row.payload, row.source_key, str(row.unit))
+        fields = _series_fields(row.payload, row.source_key, str(row.unit), metric_key=metric_key)
         return (
             _ensure_utc_datetime(row.as_of),
             float(row.value),
