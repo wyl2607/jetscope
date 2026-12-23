@@ -54,13 +54,13 @@ is locked in.
    | the site | live and public |
    | the frontend process | **systemd**, `jetscope-web.service` on `127.0.0.1:3000` — not a container |
    | the edge | **host** nginx on `:80`/`:443`, named vhost |
-   | the build being served | `4cc37d22`, deployed 2026-08-08 — P1.5 and P3 are live |
+   | the build being served | `e7e638a`, checked 2026-12-23 — see `/v1/version` for the current build |
 
-   That deploy closed the gap this entry was written about: the 42 pages on one
-   template, the decision questions and the honest timestamps are on the
-   internet. **P1 (#316) is not** — the palette work landed after it, so the
-   public site is one phase behind `main` again. Deploying is one command from
-   an environment with `rsync` (WSL, not Git Bash):
+   That build contains P1 (#316), as well as #427, #431 and #439, so the
+   palette work, the 42-page template, the decision questions and the honest
+   timestamps are on the internet. `main` is still ahead of production (13
+   commits at 2026-12-23), awaiting a full `--rebuild` deploy. Deploying is one
+   command from an environment with `rsync` (WSL, not Git Bash):
 
    ```bash
    bash scripts/deploy-usa-vps.sh --rebuild
