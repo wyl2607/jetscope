@@ -16,6 +16,10 @@ function signed(value: number | null, locale: Locale): string { // figure-contra
   return `${value > 0 ? '+' : ''}${num(value, locale, 1)}%`;
 }
 
+function fill(template: string, vars: Record<string, string>): string { // figure-contract-lint-ignore: internal formatter parameter, not a prop
+  return template.replace(/\{(\w+)\}/g, (_, key: string) => vars[key] ?? '');
+}
+
 export function GermanyRoadFuelsPanel({ locale, data }: { locale: Locale; data: RoadFuelsGermany | null }) {
   const copy = messagesFor(locale).road_fuels;
   const pump = data?.pump ?? null;
@@ -69,18 +73,25 @@ export function GermanyRoadFuelsPanel({ locale, data }: { locale: Locale; data: 
         )}
         {costs ? <CostPer100km locale={locale} costs={costs} /> : null}
         {inflation ? (
-          <p>
-            {copy.inflation_body
-              .replace('{period}', inflation.period)
-              .replace('{cpi}', num(inflation.cpi_yoy_pct, locale, 1))
-              .replace('{fuels}', num(inflation.motor_fuels_yoy_pct, locale, 1))
-              .replace('{weight}', num(inflation.motor_fuels_weight_per_mille, locale, 2))
-              .replace('{contribution}', num(inflation.motor_fuels_contribution_pp, locale, 2))
-              .replace('{ex}', num(inflation.cpi_ex_heating_oil_and_motor_fuels_yoy_pct, locale, 1))}{' '}
-            <a className="underline" href={inflation.source_url}>
-              {inflation.source_name}
-            </a>
-          </p>
+          <>
+            {inflation.stale ? (
+              <p className="rounded-xl border border-warning bg-warning-soft px-3 py-2 text-warning">
+                {fill(copy.inflation_stale, { period: inflation.period, days: String(inflation.age_days) })}
+              </p>
+            ) : null}
+            <p>
+              {copy.inflation_body
+                .replace('{period}', inflation.period)
+                .replace('{cpi}', num(inflation.cpi_yoy_pct, locale, 1))
+                .replace('{fuels}', num(inflation.motor_fuels_yoy_pct, locale, 1))
+                .replace('{weight}', num(inflation.motor_fuels_weight_per_mille, locale, 2))
+                .replace('{contribution}', num(inflation.motor_fuels_contribution_pp, locale, 2))
+                .replace('{ex}', num(inflation.cpi_ex_heating_oil_and_motor_fuels_yoy_pct, locale, 1))}{' '}
+              <a className="underline" href={inflation.source_url}>
+                {inflation.source_name}
+              </a>
+            </p>
+          </>
         ) : null}
       </div>
     </Panel>

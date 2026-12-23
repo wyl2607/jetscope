@@ -371,6 +371,7 @@
     "pump_source": "{week} 当周全国均价，来源：",
     "pump_missing": "暂未取得欧盟 Weekly Oil Bulletin 数据；不显示估算值。",
     "inflation_body": "{period} 德国 CPI 同比 {cpi}%，其中机动车燃料同比 {fuels}%、权重 {weight}‰，静态估算直接贡献约 {contribution} 个百分点；剔除取暖油和燃料后 CPI 为 {ex}%。（贡献为权重×涨幅的一阶估算，非官方分解）来源：",
+    "inflation_stale": "数据陈旧：{period} 德国 CPI 已过去 {days} 天（按该月月底计算）。",
     "cost_title": "每 100 公里成本：柴油 vs 汽油 vs 电车（家庭充电）",
     "col_vehicle": "车型",
     "col_consumption": "能耗（假设）",
