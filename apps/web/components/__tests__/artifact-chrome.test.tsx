@@ -302,6 +302,7 @@ describe('artifacts do not draw their own card', () => {
   it('SafPathwayComparisonTable renders bare', () => {
     const { container } = render(
       <SafPathwayComparisonTable
+        spreadBase="with_carbon"
         selectedPathwayKey="hefa"
         pathways={[
           toPathwayCostRow(
@@ -449,6 +450,7 @@ describe('artifacts do not draw their own card', () => {
   it('TransitionReadinessDashboard renders bare', () => {
     const { container } = render(
       <TransitionReadinessDashboard
+        assumedInputs={[]}
         initialTippingPoint={{
           generated_at: '2026-08-06T06:00:00Z',
           signal: 'switch_window_opening',

@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SafPathwayComparisonTable } from '@/components/saf-pathway-comparison-table';
+import { SafPathwayComparisonTable, splitSpreadLabel } from '@/components/saf-pathway-comparison-table';
 import { esgSafJetReference } from '@/lib/esg-saf-economics';
 import { toPathwayCostRow } from '@/lib/pathways-read-model';
 
@@ -61,12 +61,40 @@ describe('SafPathwayComparisonTable', () => {
     vi.unstubAllGlobals();
   });
 
+  it.each([
+    ['with_carbon', '价差（对比含碳成本航油）', '价差（对比航油现价）'],
+    ['spot', '价差（对比航油现价）', '价差（对比含碳成本航油）']
+  ] as const)('names the %s comparison base and keeps the table scroll contained', (spreadBase, label, other) => {
+    render(<SafPathwayComparisonTable spreadBase={spreadBase} selectedPathwayKey="hefa" pathways={[hefaFixture]} pathwayDetails={{}} />);
+    const header = screen.getByRole('columnheader', { name: label });
+    expect(screen.queryByRole('columnheader', { name: /^价差$/ })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: other })).toBeNull();
+    expect(header).toHaveClass('whitespace-normal');
+    expect(header.querySelector('span')).toHaveClass('block', 'whitespace-nowrap');
+    expect(header.closest('table')?.parentElement).toHaveClass('overflow-x-auto');
+    expect(screen.getByText('10.0% 至 20.0%').closest('td')).toHaveClass('whitespace-nowrap');
+  });
+
+  it('splits ASCII bracket labels before the bracket', () => {
+    expect(splitSpreadLabel('Spread (vs spot jet price)')).toEqual(['Spread ', '(vs spot jet price)']);
+  });
+
   it('renders without crashing', () => {
     const { container } = render(
-      <SafPathwayComparisonTable selectedPathwayKey="hefa" pathways={[hefaFixture]} />
+      <SafPathwayComparisonTable spreadBase="with_carbon" selectedPathwayKey="hefa" pathways={[hefaFixture]} />
     );
 
     expect(container.firstChild).not.toBeNull();
+  });
+
+  it('suppresses pathway verdicts and marks spreads when inputs are assumed', () => {
+    render(<SafPathwayComparisonTable spreadBase="with_carbon" selectedPathwayKey="hefa" pathways={[{ ...hefaFixture, status: 'competitive' }]} assumed />);
+
+    expect(screen.getByText('需复核（含假设输入）')).toBeInTheDocument();
+    const row = screen.getByRole('link', { name: /HEFA · 项目经济性/ }).closest('tr')!;
+    expect(row.querySelectorAll('td')[4]).toHaveTextContent('需复核（含假设输入）');
+    expect(row.querySelectorAll('td')[5]).toHaveTextContent('10.0% 至 20.0%（假设）');
+    expect(screen.queryByText('competitive')).toBeNull();
   });
 
   it('links each SAF row to its external preset and labels the estimated reference with sources', () => {
@@ -82,7 +110,7 @@ describe('SafPathwayComparisonTable', () => {
     const rows = ['hefa', 'atj', 'ft', 'ptl'].map((key) => ({
       ...hefaFixture, pathway_key: key, display_name: key.toUpperCase()
     }));
-    render(<SafPathwayComparisonTable selectedPathwayKey="hefa" pathways={rows} pathwayDetails={{}} projectJetReference={reference} />);
+    render(<SafPathwayComparisonTable spreadBase="with_carbon" selectedPathwayKey="hefa" pathways={rows} pathwayDetails={{}} projectJetReference={reference} />);
     const presets = ['HEFA_EU', 'ATJ_Brazil', 'FT_biomass_DE', 'PtL_EU_2025'];
     const links = screen.getAllByRole('link', { name: /项目经济性/ });
     expect(links).toHaveLength(4);
@@ -98,14 +126,14 @@ describe('SafPathwayComparisonTable', () => {
   });
 
   it('discloses missing price prefill and still provides a preset link', () => {
-    render(<SafPathwayComparisonTable selectedPathwayKey="hefa" pathways={[hefaFixture]} pathwayDetails={{}} />);
+    render(<SafPathwayComparisonTable spreadBase="with_carbon" selectedPathwayKey="hefa" pathways={[hefaFixture]} pathwayDetails={{}} />);
     expect(screen.getByRole('link', { name: /HEFA · 项目经济性/ })).toHaveAttribute('href', 'https://esg.meichen.beauty/saf?preset=HEFA_EU');
     expect(screen.getByText(/航煤参考价缺失/)).toBeInTheDocument();
   });
 
   it('renders source-trust column when sources provided', () => {
     const { getByText } = render(
-      <SafPathwayComparisonTable
+      <SafPathwayComparisonTable spreadBase="with_carbon"
         selectedPathwayKey="hefa"
         pathways={[hefaFixture]}
         sources={{
@@ -128,7 +156,7 @@ describe('SafPathwayComparisonTable', () => {
 
   it('links the published source when a pathway has one', () => {
     const { getByRole } = render(
-      <SafPathwayComparisonTable
+      <SafPathwayComparisonTable spreadBase="with_carbon"
         selectedPathwayKey="hefa"
         pathways={[hefaFixture]}
         sources={{
@@ -165,7 +193,7 @@ describe('SafPathwayComparisonTable', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    render(<SafPathwayComparisonTable selectedPathwayKey="hefa" pathways={[hefaFixture]} />);
+    render(<SafPathwayComparisonTable spreadBase="with_carbon" selectedPathwayKey="hefa" pathways={[hefaFixture]} />);
 
     await waitFor(() => {
       expect(fetchMock.mock.calls.some(([url]) => String(url) === '/api/pathways/compare?fossil_jet_usd_per_l=1')).toBe(true);
@@ -176,7 +204,7 @@ describe('SafPathwayComparisonTable', () => {
 
   describe('net cost rendering', () => {
     it('renders single value when low equals high', () => {
-      render(<SafPathwayComparisonTable selectedPathwayKey="hefa" pathways={[hefaSingleCostFixture]} />);
+      render(<SafPathwayComparisonTable spreadBase="with_carbon" selectedPathwayKey="hefa" pathways={[hefaSingleCostFixture]} />);
 
       const netCostCell = screen.getByText((content) => content.includes('1.49 USD/L')).closest('td');
       expect(netCostCell).toBeInTheDocument();
@@ -185,7 +213,7 @@ describe('SafPathwayComparisonTable', () => {
     });
 
     it('renders range when low differs from high', () => {
-      render(<SafPathwayComparisonTable selectedPathwayKey="hefa" pathways={[hefaFixture]} />);
+      render(<SafPathwayComparisonTable spreadBase="with_carbon" selectedPathwayKey="hefa" pathways={[hefaFixture]} />);
 
       const netCostCell = screen.getByText((content) => content.includes('1.80 USD/L')).closest('td');
       expect(netCostCell).toBeInTheDocument();
@@ -197,7 +225,7 @@ describe('SafPathwayComparisonTable', () => {
 
   describe('spread rendering', () => {
     it('renders single value when low equals high', () => {
-      render(<SafPathwayComparisonTable selectedPathwayKey="hefa" pathways={[hefaSingleSpreadFixture]} />);
+      render(<SafPathwayComparisonTable spreadBase="with_carbon" selectedPathwayKey="hefa" pathways={[hefaSingleSpreadFixture]} />);
 
       const spreadCell = screen.getByText('15.0%').closest('td');
       expect(spreadCell).toBeInTheDocument();
@@ -206,7 +234,7 @@ describe('SafPathwayComparisonTable', () => {
     });
 
     it('renders range when low differs from high', () => {
-      render(<SafPathwayComparisonTable selectedPathwayKey="hefa" pathways={[hefaFixture]} />);
+      render(<SafPathwayComparisonTable spreadBase="with_carbon" selectedPathwayKey="hefa" pathways={[hefaFixture]} />);
 
       const spreadCell = screen.getByText((content) => content.includes('10.0%')).closest('td');
       expect(spreadCell).toBeInTheDocument();
@@ -217,7 +245,7 @@ describe('SafPathwayComparisonTable', () => {
   });
 
   it('renders single value for both net cost and spread when both are equal', () => {
-    render(<SafPathwayComparisonTable selectedPathwayKey="hefa" pathways={[hefaSingleBothFixture]} />);
+    render(<SafPathwayComparisonTable spreadBase="with_carbon" selectedPathwayKey="hefa" pathways={[hefaSingleBothFixture]} />);
 
     const netCostCell = screen.getByText('1.49 USD/L').closest('td');
     const spreadCell = screen.getByText('15.0%').closest('td');

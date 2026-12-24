@@ -6,6 +6,8 @@ type Props = {
   decision: Pick<AirlineDecisionResponse, 'signal' | 'probabilities' | 'saf_premium_pct' | 'saf_premium_basis' | 'saf_reference_period' | 'saf_allowance_coverage_pct' | 'method' | 'fare_pass_through_pct' | 'labor_cost_impact_eur_m' | 'extra_fuel_cost_eur_m' | 'residual_fuel_cost_exposure'> | null;
   reserveWeeks: Figure;
   pathwayKey: string;
+  assumed?: boolean;
+  unavailableMessage?: string;
 };
 
 const DECISION_COPY: Record<
@@ -38,7 +40,7 @@ function probabilityLabel(value: number): string { // figure-contract-lint-ignor
   return `${Math.round(value * 100)}%`;
 }
 
-export function AirlineDecisionMatrix({ decision, reserveWeeks, pathwayKey }: Props) {
+export function AirlineDecisionMatrix({ decision, reserveWeeks, pathwayKey, assumed = false, unavailableMessage }: Props) {
   if (!decision) {
     return (
       <section className="min-w-0 rounded-2xl border border-line bg-surface/90 p-4 sm:p-5">
@@ -52,7 +54,7 @@ export function AirlineDecisionMatrix({ decision, reserveWeeks, pathwayKey }: Pr
             </p>
           </div>
         </div>
-        <p className="text-sm text-muted">决策模型暂不可用。</p>
+        <p className="text-sm text-muted">{unavailableMessage ?? '决策模型暂不可用。'}</p>
       </section>
     );
   }
@@ -73,7 +75,7 @@ export function AirlineDecisionMatrix({ decision, reserveWeeks, pathwayKey }: Pr
           </p>
           {decision.saf_premium_pct != null && decision.saf_premium_basis != null && (
             <p className="mt-2 text-sm text-muted">
-              SAF 买方溢价 {decision.saf_premium_pct >= 0 ? '+' : ''}{decision.saf_premium_pct.toFixed(1)}%
+              SAF 买方溢价（对比含碳成本航油）<span className="whitespace-nowrap">{decision.saf_premium_pct >= 0 ? '+' : ''}{decision.saf_premium_pct.toFixed(1)}%</span>{assumed ? '（假设）' : ''}
               {'（'}
               {decision.saf_premium_basis === 'market_reference'
                 ? `EASA ${decision.saf_reference_period ?? '—'} 市场参考价`
@@ -81,12 +83,13 @@ export function AirlineDecisionMatrix({ decision, reserveWeeks, pathwayKey }: Pr
               {decision.saf_allowance_coverage_pct != null && decision.saf_allowance_coverage_pct > 0
                 ? `，已计 EU ETS SAF 配额补贴 ${Math.round(decision.saf_allowance_coverage_pct)}%`
                 : ''}
-              {'）· 概率为启发式情景，不是观测'}
+              {'）'}{!assumed && '· 概率为启发式情景，不是观测'}
             </p>
           )}
+          {assumed && <p className="mt-2 text-sm text-warning">概率基于假设输入计算</p>}
         </div>
-        <span className="rounded-full border border-accent bg-accent-soft px-3 py-1 text-xs uppercase tracking-[0.18em] text-accent">
-          {getAirlineDecisionSignalLabel(decision.signal)}
+        <span className={`rounded-full border px-3 py-1 text-xs uppercase tracking-[0.18em] ${assumed ? 'border-warning bg-warning-soft text-warning' : 'border-accent bg-accent-soft text-accent'}`}>
+          {assumed ? '需复核（含假设输入）' : getAirlineDecisionSignalLabel(decision.signal)}
         </span>
       </div>
 

@@ -1,5 +1,7 @@
 {
   "saf_project_economics": {
+    "spread_with_carbon": "价差（对比含碳成本航油）",
+    "spread_spot": "价差（对比航油现价）",
     "column": "项目经济性（esg）",
     "link": "项目经济性（esg） ↗",
     "external_model": "外部模型：LCOS、NPV、IRR 与回收期均为估算，采用 esg 自己的项目假设。航司 EU ETS 零税率收益与 SAF 配额补贴不计入生产商收入。",
@@ -988,6 +990,7 @@
     }
   },
   "scenarios": {
+    "analysis_unavailable": "分析结果暂不可用",
     "meta_title": "情景工作区",
     "meta_description": "管理 SAF 转型情景、比较政策路径，并通过持久化情景库工作流监测就绪度信号。",
     "eyebrow": "情景工作区",
@@ -1001,11 +1004,14 @@
     "transition_signal": {
       "label": "转型信号",
       "hint": "当前临界点模型对 SAF 成本相对化石航油的判断。",
-      "hint_fallback": "临界点接口没有返回结果，当前结论来自内置假设。",
+      "hint_fallback": "页面加载时临界点接口没有返回结果；下方面板会自动重试。",
       "saf_advantaged": "SAF 已占优",
       "switch_window": "切换窗口开启",
       "fossil_advantaged": "SAF 仍不经济",
-      "needs_review": "需复核"
+      "needs_review": "需复核",
+      "needs_review_assumed": "需复核（含假设输入）",
+      "assumed_hint": "{inputs}，其余输入为已发布值；需复核后再判断。",
+      "assumed_hint_all": "{inputs}；需复核后再判断。"
     },
     "data_posture": {
       "label": "数据姿态",
@@ -1021,7 +1027,8 @@
       "switch_window": "切换窗口开启",
       "capacity_stress": "运力压力主导",
       "incremental": "渐进调整",
-      "needs_review": "需复核"
+      "needs_review": "需复核",
+      "needs_review_assumed": "需复核（含假设输入）"
     },
     "reserve": {
       "label": "储备覆盖",
@@ -1149,10 +1156,21 @@
     ],
     "source_dashboard_fallback": "市场快照接口无响应，当前为内置兜底值（{error}）",
     "source_dashboard_live": "市场快照接口（市场读数、来源状态和储备输入）",
-    "source_tipping_fallback": "临界点分析无响应，当前使用内置情景假设",
+    "source_tipping_fallback": "页面加载时临界点分析没有返回结果；下方面板会自动重试，情景输入保留",
     "source_tipping_live": "临界点分析接口（由市场输入推导 SAF 成本信号）",
-    "source_airline_fallback": "航司决策分析无响应，当前使用内置情景假设",
+    "assumed_inputs": {
+      "jet": "航油价格",
+      "carbon": "碳价",
+      "reserve": "储备周数",
+      "subsidy": "补贴",
+      "weeks": "周",
+      "item": "{input}采用假设值 {value}",
+      "separator": "、"
+    },
+    "source_tipping_assumed": "临界点分析已返回；{inputs}，需复核后再判断。",
+    "source_airline_fallback": "页面加载时航司决策分析没有返回结果；下方面板会自动重试，情景输入保留",
     "source_airline_live": "航司决策分析接口（由市场和储备输入推导动作概率）",
+    "source_airline_assumed": "航司决策分析已返回；{inputs}，需复核后再判断。",
     "source_reserve_live": "储备信号（{source}）",
     "source_reserve_fallback": "储备信号不可用，当前使用可编辑周数假设",
     "source_store": "本地情景库（保存的是团队假设，不是市场实测）",
