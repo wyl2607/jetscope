@@ -16,6 +16,7 @@ import { ScenarioCostStackChart } from '@/components/scenario-cost-stack-chart';
 import { TippingPointSimulator } from '@/components/tipping-point-simulator';
 import { getReserveSeverity, getTippingPointSignalMeta, type TippingPointSignalTone } from '@/lib/market-signals';
 import { assumed, derived as derivedFigure, formatFigure, observed, type Figure } from '@/lib/figure';
+import { messagesFor } from '@/lib/i18n';
 import { toPathwayCostRow } from '@/lib/pathways-read-model';
 import { toTippingPointReadModel, type AirlineDecisionResponse, type ReserveSignal, type TippingPointResponse } from '@/lib/product-read-model';
 
@@ -183,7 +184,7 @@ export function TransitionReadinessDashboard({
   const [carbon, setCarbon] = useState(initialTippingPoint.inputs.carbon_price_eur_per_t);
   const [subsidy, setSubsidy] = useState(initialTippingPoint.inputs.subsidy_usd_per_l);
   const initialReserveWeeks = initialDecision.inputs.reserve_weeks;
-  const reserveSeedFigure: Figure = initialReserve && !initialAssumedInputs.includes('reserve')
+  const reserveSeedFigure: Figure = initialReserve
     ? initialReserve.source_type === 'official'
       ? observed({
           value: initialReserve.coverage_weeks,
@@ -228,7 +229,7 @@ export function TransitionReadinessDashboard({
   const { tippingPoint, decision, pathwayDetails } = displayed;
   const resultReserveWeeks = decision.inputs.reserve_weeks;
   const reserveFigure: Figure =
-    !displayed.assumedInputs.includes('reserve') && reserveSeedFigure.value != null && Math.abs(reserveSeedFigure.value - resultReserveWeeks) < 1e-9
+    reserveSeedFigure.value != null && Math.abs(reserveSeedFigure.value - resultReserveWeeks) < 1e-9
       ? reserveSeedFigure
       : assumed({
           value: resultReserveWeeks,
@@ -410,7 +411,10 @@ export function TransitionReadinessDashboard({
           value={derived.bestPathway?.display_name ?? '无数据'}
           sub={
             derived.bestPathway
-              ? `${derived.tippingAssumed ? '基于假设计算 · ' : ''}价差 ${derived.bestPathway.spread_low_pct.toFixed(1)}% 至 ${derived.bestPathway.spread_high_pct.toFixed(1)}%${derived.tippingAssumed ? '（假设）' : ''}`
+              ? <>
+                    {derived.tippingAssumed ? '基于假设计算 · ' : ''}{messagesFor('zh').saf_project_economics.spread_with_carbon}{' '}
+                    <span className="inline-block whitespace-nowrap tabular-nums">{derived.bestPathway.spread_low_pct.toFixed(1)}% 至 {derived.bestPathway.spread_high_pct.toFixed(1)}%{derived.tippingAssumed ? '（假设）' : ''}</span>
+                  </>
               : '等待路径数据'
           }
           tone="purple"
@@ -458,6 +462,7 @@ export function TransitionReadinessDashboard({
 
       <div className="grid min-w-0 gap-6 xl:grid-cols-[1.05fr_0.95fr]">
         <SafPathwayComparisonTable
+          spreadBase="with_carbon"
           pathways={costRows}
           selectedPathwayKey={decision.inputs.pathway_key}
           pathwayDetails={pathwayDetails}
@@ -603,7 +608,10 @@ export function TransitionReadinessDashboard({
               value={derived.bestPathway?.display_name ?? '无数据'}
               hint={
                 derived.bestPathway
-                  ? `${derived.tippingAssumed ? '基于假设计算 · ' : ''}当前价差 ${derived.bestPathway.spread_low_pct.toFixed(1)}% 至 ${derived.bestPathway.spread_high_pct.toFixed(1)}%${derived.tippingAssumed ? '（假设）' : ''}`
+                  ? <>
+                    {derived.tippingAssumed ? '基于假设计算 · ' : ''}当前{messagesFor('zh').saf_project_economics.spread_with_carbon}{' '}
+                    <span className="inline-block whitespace-nowrap tabular-nums">{derived.bestPathway.spread_low_pct.toFixed(1)}% 至 {derived.bestPathway.spread_high_pct.toFixed(1)}%{derived.tippingAssumed ? '（假设）' : ''}</span>
+                  </>
                   : '等待路径响应'
               }
               tone={derived.signal.tone}
@@ -743,7 +751,7 @@ function SignalCard({
 }: {
   label: string;
   value: string;
-  sub: string;
+  sub: ReactNode;
   tone: 'teal' | 'amber' | 'red' | 'blue' | 'purple';
 }) {
   const classes = toneClasses(tone);
@@ -765,7 +773,7 @@ function InsightRow({
 }: {
   label: string;
   value: string;
-  hint: string;
+  hint: ReactNode;
   tone: 'teal' | 'amber' | 'red' | 'blue' | 'purple';
 }) {
   const classes = toneClasses(tone);

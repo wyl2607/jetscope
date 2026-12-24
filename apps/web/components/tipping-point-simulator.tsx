@@ -1,5 +1,6 @@
 'use client';
 
+import { messagesFor } from '@/lib/i18n';
 import { FigureValue } from '@/components/figure-value';
 import { getPathwayStatusLabel } from '@/lib/market-signals';
 import { formatFigure, type Figure } from '@/lib/figure';
@@ -42,7 +43,7 @@ export function TippingPointSimulator({ tippingPoint, decision, reserveWeeks, as
         },
         {
           key: 'spread_band',
-          label: '价差区间',
+          label: messagesFor('zh').saf_project_economics.spread_with_carbon,
           display: `${formatFigure(leadPathway.spreadLow)} 至 ${formatFigure(leadPathway.spreadHigh)}${assumed ? '（假设）' : ''}`
         },
         {
@@ -79,7 +80,7 @@ export function TippingPointSimulator({ tippingPoint, decision, reserveWeeks, as
               {tippingRows.map((row) => (
                 <tr key={row.key} className="border-b border-line">
                   <td className="py-2 pr-4">{row.label}</td>
-                  <td className="py-2 pr-4 text-right font-mono">{row.display}</td>
+                  <td className="whitespace-nowrap py-2 pr-4 text-right font-mono tabular-nums">{row.display}</td>
                 </tr>
               ))}
             </tbody>

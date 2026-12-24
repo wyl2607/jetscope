@@ -302,6 +302,7 @@ describe('artifacts do not draw their own card', () => {
   it('SafPathwayComparisonTable renders bare', () => {
     const { container } = render(
       <SafPathwayComparisonTable
+        spreadBase="with_carbon"
         selectedPathwayKey="hefa"
         pathways={[
           toPathwayCostRow(

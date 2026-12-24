@@ -1,10 +1,18 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { FuelVsSafPriceChart } from '@/components/fuel-vs-saf-price-chart';
-import { assumed, derived } from '@/lib/figure';
+import { assumed, derived, observed } from '@/lib/figure';
 import { toPathwayCostRow } from '@/lib/pathways-read-model';
 
 describe('FuelVsSafPriceChart', () => {
+  it.each(['assumption', 'observed', 'derived'] as const)('describes the jet row honestly for %s basis', (basis) => {
+    const options = { value: 1.2, unit: 'USD/L', sourceId: 'test', method: 'fixture' };
+    const fossil = basis === 'assumption' ? assumed(options) : basis === 'observed' ? observed({ ...options, asOf: '2026-12-24T00:00:00Z' }) : derived({ ...options, asOf: null });
+    const { container } = render(<FuelVsSafPriceChart fossilJetUsdPerL={fossil} effectiveFossilJetUsdPerL={derived({ ...options, asOf: null })} pathways={[]} />);
+    expect(container.textContent).toContain(basis === 'assumption' ? '情景假设输入，不是观察价格' : '纳入碳成本压力前的当前观察价格。');
+    expect(container.textContent).not.toContain(basis === 'assumption' ? '当前观察价格' : '情景假设输入，不是观察价格');
+  });
+
   it('renders without crashing', () => {
     const { container } = render(
       <FuelVsSafPriceChart
@@ -39,6 +47,8 @@ describe('FuelVsSafPriceChart', () => {
     );
 
     expect(container.firstChild).not.toBeNull();
+    expect(container.textContent).toContain('价差（对比含碳成本航油）');
+    expect(container.textContent).not.toContain('价差（对比航油现价）');
   });
 
   it('replaces pathway status with review language when inputs are assumed', () => {

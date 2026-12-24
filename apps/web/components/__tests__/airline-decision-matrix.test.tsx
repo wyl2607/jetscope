@@ -92,6 +92,7 @@ describe('AirlineDecisionMatrix', () => {
       />
     );
     expect(screen.getByText('需复核（含假设输入）')).toBeInTheDocument();
+    expect(screen.getByText(/SAF 买方溢价/)).toHaveTextContent('SAF 买方溢价 +18.2%（假设）（EASA 2025 市场参考价）');
     expect(screen.getByText(/概率基于假设输入计算/)).toBeInTheDocument();
   });
   it('marks probabilities without premium metadata when the decision is assumed', () => {

@@ -330,6 +330,7 @@ export default async function SafTippingPointPage({
       >
         {pathwayComparison ? (
           <SafPathwayComparisonTable
+            spreadBase="spot"
             selectedPathwayKey="hefa"
             pathways={pathwayComparison.rows.map((row) =>
               toPathwayCostRow(

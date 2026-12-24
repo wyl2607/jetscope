@@ -186,14 +186,22 @@ const DEFAULT_JET = 1.3;
 const DEFAULT_CARBON = 95;
 const DEFAULT_RESERVE = 3;
 
+function usableReserve(readModel: Awaited<ReturnType<typeof getDashboardReadModel>>) {
+  const reserve = readModel.reserve;
+  return !readModel.isFallback && reserve && Number.isFinite(reserve.coverage_weeks) && reserve.coverage_weeks > 0
+    ? reserve
+    : null;
+}
+
 async function initialWorkspaceAnalysis(readModel: Awaited<ReturnType<typeof getDashboardReadModel>>) {
   const jet = readModel.isFallback ? DEFAULT_JET : readModel.analysisInputs.fossilJetUsdPerL ?? DEFAULT_JET;
   const carbon = readModel.isFallback ? DEFAULT_CARBON : readModel.analysisInputs.carbonPriceEurPerT ?? DEFAULT_CARBON;
-  const reserve = readModel.isFallback ? DEFAULT_RESERVE : readModel.analysisInputs.reserveWeeks ?? DEFAULT_RESERVE;
+  const reserveSignal = usableReserve(readModel);
+  const reserve = reserveSignal?.coverage_weeks ?? DEFAULT_RESERVE;
   const assumedInputs: ReadinessAssumedInput[] = [];
   if (readModel.isFallback || readModel.analysisInputs.fossilJetUsdPerL == null) assumedInputs.push('jet');
   if (readModel.isFallback || readModel.analysisInputs.carbonPriceEurPerT == null) assumedInputs.push('carbon');
-  if (readModel.isFallback || readModel.analysisInputs.reserveWeeks == null) assumedInputs.push('reserve');
+  if (!reserveSignal || reserveBasis(reserveSignal.source_type) === 'assumption') assumedInputs.push('reserve');
   const tippingInputs = { fossil_jet_usd_per_l: jet, carbon_price_eur_per_t: carbon, subsidy_usd_per_l: 0, blend_rate_pct: 6 };
   const decisionInputs = { fossil_jet_usd_per_l: jet, carbon_price_eur_per_t: carbon, reserve_weeks: reserve, pathway_key: 'hefa' };
   const tippingQuery = new URLSearchParams({
@@ -218,7 +226,7 @@ async function initialWorkspaceAnalysis(readModel: Awaited<ReturnType<typeof get
 }
 
 function assumptionDescription(copy: ScenariosMessages, inputs: ReadonlyArray<ReadinessAssumedInput>, tipping: TippingPointResponse, decision: AirlineDecisionResponse) {
-  const values = { jet: `${tipping.inputs.fossil_jet_usd_per_l} USD/L`, carbon: `${tipping.inputs.carbon_price_eur_per_t} EUR/t`, reserve: `${decision.inputs.reserve_weeks} ${copy.assumed_inputs.weeks}`, subsidy: `${tipping.inputs.subsidy_usd_per_l} USD/L` };
+  const values = { jet: `${tipping.inputs.fossil_jet_usd_per_l} USD/L`, carbon: `${tipping.inputs.carbon_price_eur_per_t} EUR/t`, reserve: `${decision.inputs.reserve_weeks.toFixed(1)} ${copy.assumed_inputs.weeks}`, subsidy: `${tipping.inputs.subsidy_usd_per_l} USD/L` };
   return inputs.map((input) => fill(copy.assumed_inputs.item, { input: copy.assumed_inputs[input], value: values[input] })).join(copy.assumed_inputs.separator);
 }
 
@@ -292,7 +300,7 @@ function WorkspaceSignals({
   usingDefaultDecision: boolean;
   assumedInputs: ReadonlyArray<ReadinessAssumedInput>;
 }) {
-  const reserve = assumedInputs.includes('reserve') ? null : readModel.reserve;
+  const reserve = usableReserve(readModel);
   const tippingAssumed = assumedInputs.some((input) => input === 'jet' || input === 'carbon');
   const decisionAssumed = assumedInputs.length > 0;
   const tippingInputsAllAssumed = assumedInputs.includes('jet') && assumedInputs.includes('carbon');
@@ -594,7 +602,7 @@ export async function ScenariosPage({ locale }: { locale: Locale }) {
   const usingDefaultDecision = initialAnalysis.decisionPlaceholder;
   const tippingPoint = initialAnalysis.tippingPoint;
   const airlineDecision = initialAnalysis.airlineDecision;
-  const reserve = initialAnalysis.assumedInputs.includes('reserve') ? null : readModel.reserve;
+  const reserve = usableReserve(readModel);
   const projectJetReference = esgSafJetReference(readModel.market, locale);
   const hasTippingAssumption = initialAnalysis.assumedInputs.some((input) => input === 'jet' || input === 'carbon');
   const asOf = surface.show_transition_readiness

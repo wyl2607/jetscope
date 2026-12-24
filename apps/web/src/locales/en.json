@@ -1,5 +1,7 @@
 {
   "saf_project_economics": {
+    "spread_with_carbon": "Spread (vs jet incl. carbon cost)",
+    "spread_spot": "Spread (vs spot jet price)",
     "column": "Project economics (esg)",
     "link": "Project economics (esg) ↗",
     "external_model": "External model: LCOS, NPV, IRR and payback are estimated using esg’s own project assumptions. Airline EU ETS zero-rating and SAF allowances are excluded from producer revenue.",

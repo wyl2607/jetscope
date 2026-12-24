@@ -1,5 +1,7 @@
 {
   "saf_project_economics": {
+    "spread_with_carbon": "价差（对比含碳成本航油）",
+    "spread_spot": "价差（对比航油现价）",
     "column": "项目经济性（esg）",
     "link": "项目经济性（esg） ↗",
     "external_model": "外部模型：LCOS、NPV、IRR 与回收期均为估算，采用 esg 自己的项目假设。航司 EU ETS 零税率收益与 SAF 配额补贴不计入生产商收入。",

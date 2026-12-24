@@ -1,5 +1,7 @@
 {
   "saf_project_economics": {
+    "spread_with_carbon": "Aufschlag (ggü. Kerosin inkl. CO₂-Kosten)",
+    "spread_spot": "Aufschlag (ggü. Kerosin-Spotpreis)",
     "column": "Projektwirtschaftlichkeit (esg)",
     "link": "Projektwirtschaftlichkeit (esg) ↗",
     "external_model": "Externes Modell: LCOS, NPV, IRR und Amortisation sind Schätzungen mit esgs eigenen Projektannahmen. EU-ETS-Nullbewertung und SAF-Zuteilungen für Fluggesellschaften fließen nicht in Produzentenerlöse ein.",

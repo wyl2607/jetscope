@@ -136,7 +136,7 @@ export default async function EuJetReserveCrisisPage() {
           hint={`${level.label} · ${reserveIsAssumed ? '人工估算，需复核' : reserve.source}`}
         />
         <MetricCard
-          label="SAF 当前溢价"
+          label="SAF 当前溢价（对比航油现价）"
           value={`${formatNumber(safSpreadLow, 0)}–${formatNumber(safSpreadHigh, 0)}%`}
           valueClassName={jetEuIsAssumed ? 'text-warning' : 'text-ink'}
           hint="由 EU 航油基准与 HEFA 成本区间推导，基准缺失时仅供情景讨论。"
@@ -205,7 +205,7 @@ export default async function EuJetReserveCrisisPage() {
             ['步骤 1', '储备消耗', `EU 航油库存约 ${formatNumber(reserve.weeks, 1)} 周，地缘扰动与炼化瓶颈共同推高压力。`],
             ['步骤 2', '价格跳升', jetEu == null ? '当前 EU 代理价数据缺失，不能计算区域 basis 压力。' : `当前 EU 代理价 $${formatNumber(jetEu, 3)}/L，储备稀缺可能放大区域 basis。`],
             ['步骤 3', '航线承压', '燃油约占短途运营成本 30%，薄利航线会更早失去缓冲。'],
-            ['步骤 4', 'SAF 窗口', `HEFA SAF 当前溢价约 ${formatNumber(safSpreadLow, 0)}–${formatNumber(safSpreadHigh, 0)}%。`]
+            ['步骤 4', 'SAF 窗口', `HEFA SAF 当前溢价（对比航油现价）约 ${formatNumber(safSpreadLow, 0)}–${formatNumber(safSpreadHigh, 0)}%。`]
           ].map(([step, title, body]) => (
             <div key={step} className="rounded-2xl border border-line bg-surface p-6">
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted">{step}</p>

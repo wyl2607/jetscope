@@ -139,7 +139,7 @@ describe('zh scenarios result provenance', () => {
     render(await ScenariosPage({ locale: 'zh' }));
     await waitFor(() => expect(analysisUrls().length).toBe(4));
     expect(screen.getByText('航油价格采用假设值 1.3 USD/L、碳价采用假设值 95 EUR/t；需复核后再判断。')).toBeInTheDocument();
-    expect(screen.getByText('航油价格采用假设值 1.3 USD/L、碳价采用假设值 95 EUR/t、储备周数采用假设值 3 周；需复核后再判断。')).toBeInTheDocument();
+    expect(screen.getByText('航油价格采用假设值 1.3 USD/L、碳价采用假设值 95 EUR/t、储备周数采用假设值 3.0 周；需复核后再判断。')).toBeInTheDocument();
     expect(screen.queryByText(/其余输入为已发布值/)).toBeNull();
   });
 
@@ -173,6 +173,52 @@ describe('zh scenarios result provenance', () => {
     const reserve = screen.getByText('储备', { selector: 'p' }).parentElement!;
     expect(within(reserve).getByTestId('figure-basis-assumption')).toBeInTheDocument();
     expect(screen.getByText('航司决策矩阵').parentElement).toHaveTextContent('概率基于假设输入计算');
+  });
+
+  it.each(['manual', 'official', 'derived'] as const)('keeps a usable %s reserve and applies only its own assumption status', async (sourceType) => {
+    const model = makeReadModel(true);
+    model.reserve = { ...model.reserve!, coverage_weeks: 2.86, coverage_days: 20.02, source_type: sourceType, source_name: 'Reserve source', confidence_score: 0.73 };
+    model.analysisInputs.reserveWeeks = 2.86;
+    model.airlineDecision = null;
+    vi.mocked(getDashboardReadModel).mockResolvedValue(model);
+    render(await ScenariosPage({ locale: 'zh' }));
+    await waitFor(() => expect(analysisUrls().length).toBe(3));
+    for (const url of analysisUrls().filter((url) => url.pathname.includes('airline-decision'))) expect(Number(url.searchParams.get('reserve_weeks'))).toBe(2.86);
+    expectRow('48.0%', false);
+    const manual = sourceType === 'manual';
+    expect(screen.getByLabelText(manual ? '储备周数（假设）' : '储备周数')).toHaveValue('2.86');
+    expect(screen.getByText('航司决策矩阵').closest('section')).toHaveTextContent(manual ? '需复核（含假设输入）' : 'Incremental adjustment');
+    expect(screen.getByText('航司决策信号', { selector: 'p.js-metric-label' }).closest('.js-metric-card')).toHaveTextContent(manual ? '需复核（含假设输入）' : '渐进调整');
+    expect(screen.getByText('数据姿态', { selector: 'p.js-metric-label' }).closest('.js-metric-card')).toHaveTextContent(`${manual ? 1 : 0} 个关键输入使用了假设或不可用数据。`);
+    const reserveCard = screen.getByText('储备覆盖', { selector: 'p.js-metric-label' }).closest('.js-metric-card');
+    expect(reserveCard).toHaveTextContent('2.9 周');
+    expect(reserveCard).toHaveTextContent('Reserve source');
+    expect(reserveCard).toHaveTextContent('73%');
+    expect(screen.getByText('储备来源：Reserve source · 置信度 73%')).toBeInTheDocument();
+    const reserveFigure = screen.getByText('储备', { selector: 'p' }).parentElement!;
+    expect(within(reserveFigure).getByTestId(`figure-basis-${manual ? 'assumption' : sourceType === 'official' ? 'observed' : 'derived'}`)).toBeInTheDocument();
+    if (manual) {
+      expect(document.body.textContent).toContain('储备周数采用假设值 2.9 周，其余输入为已发布值；需复核后再判断。');
+      expect(screen.getByText(/航司决策分析已返回.*储备周数.*2.9 周/).closest('li')).toHaveTextContent('情景假设');
+      expect(screen.getByText('航司响应概率').parentElement).toHaveTextContent('概率基于假设输入计算');
+      expect(within(reserveFigure).getByTestId('figure-basis-assumption')).toHaveAttribute('title', expect.stringContaining('Reserve source'));
+    } else {
+      expect(document.body.textContent).not.toContain('储备周数采用假设值');
+      expect(document.body.textContent).not.toContain('概率基于假设输入计算');
+    }
+    expect(screen.getByText('储备信号（Reserve source）').closest('li')).toHaveTextContent(manual ? '情景假设' : sourceType === 'official' ? '实测' : '推导');
+  });
+
+  it('uses the all-assumed hint with a manual reserve while keeping 2.86 in requests', async () => {
+    const model = makeReadModel();
+    model.analysisInputs = { ...model.analysisInputs, fossilJetUsdPerL: null, carbonPriceEurPerT: null, reserveWeeks: 2.86 };
+    model.reserve = { ...model.reserve!, coverage_weeks: 2.86, source_type: 'manual' };
+    vi.mocked(getDashboardReadModel).mockResolvedValue(model);
+    render(await ScenariosPage({ locale: 'zh' }));
+    await waitFor(() => expect(analysisUrls().length).toBe(4));
+    expect(screen.getByText('航油价格采用假设值 1.3 USD/L、碳价采用假设值 95 EUR/t、储备周数采用假设值 2.9 周；需复核后再判断。')).toBeInTheDocument();
+    expect(screen.queryByText(/其余输入为已发布值/)).toBeNull();
+    for (const url of analysisUrls().filter((url) => url.pathname.includes('airline-decision'))) expect(Number(url.searchParams.get('reserve_weeks'))).toBe(2.86);
   });
 
   it('uses published precision and derived cost with premium and 48.0% visible', async () => {

@@ -8,6 +8,7 @@ import { messagesFor } from '@/lib/i18n';
 import type { PathwayCostRow, PathwaySourceView } from '@/lib/pathways-read-model';
 
 type Props = {
+  spreadBase: 'with_carbon' | 'spot';
   pathways: PathwayCostRow[];
   selectedPathwayKey: string;
   pathwayDetails?: PathwayDetailsByKey;
@@ -66,8 +67,10 @@ export function pathwayDetailsFromComparison(response: PathwayComparisonWire): P
   );
 }
 
-export function SafPathwayComparisonTable({ pathways, selectedPathwayKey, pathwayDetails, sources, projectJetReference, assumed = false }: Props) {
+export function SafPathwayComparisonTable({ spreadBase, pathways, selectedPathwayKey, pathwayDetails, sources, projectJetReference, assumed = false }: Props) {
   const economicsCopy = messagesFor('zh').saf_project_economics;
+  const spreadLabel = economicsCopy[`spread_${spreadBase}`];
+  const bracket = spreadLabel.indexOf('（');
   const [fetchedDetails, setFetchedDetails] = useState<PathwayDetailsByKey>({});
   useEffect(() => {
     if (pathwayDetails) return;
@@ -108,7 +111,9 @@ export function SafPathwayComparisonTable({ pathways, selectedPathwayKey, pathwa
               <th className="py-3 pr-4">CO₂ 减排</th>
               <th className="py-3 pr-4">成熟度</th>
               <th className="py-3 pr-4">状态</th>
-              <th className="py-3 pr-4">价差</th>
+              <th className="min-w-40 whitespace-normal py-3 pr-4" aria-label={spreadLabel}>
+                {spreadLabel.slice(0, bracket)}<wbr />{spreadLabel.slice(bracket)}
+              </th>
               {showSources ? <th className="py-3">来源可信度</th> : null}
               <th className="py-3">{economicsCopy.column}</th>
             </tr>
@@ -153,7 +158,7 @@ export function SafPathwayComparisonTable({ pathways, selectedPathwayKey, pathwa
                     {details ? maturityLabels[details.maturityLevel] ?? details.maturityLevel : '无数据'}
                   </td>
                   <td className={`py-3 pr-4 font-medium ${statusColor}`}>{assumed ? '需复核（含假设输入）' : pathway.status}</td>
-                  <td className="py-3 pr-4">
+                  <td className="whitespace-nowrap py-3 pr-4 tabular-nums">
                     {pathway.spreadLow.value !== pathway.spreadHigh.value ? (
                       <>
                         {formatFigure(pathway.spreadLow)} 至 {formatFigure(pathway.spreadHigh)}{assumed ? '（假设）' : ''}

@@ -58,6 +58,8 @@ describe('TippingPointSimulator', () => {
     );
 
     expect(container.firstChild).not.toBeNull();
+    expect(container.textContent).toContain('价差（对比含碳成本航油）');
+    expect(container.textContent).not.toContain('价差（对比航油现价）');
   });
 
   it('marks the status and spread as requiring review for assumed inputs', () => {

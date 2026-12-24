@@ -504,6 +504,22 @@ describe('DashboardPage', () => {
     expect(loadEuEtsPressure).not.toHaveBeenCalled();
   });
 
+  it('passes spot comparison semantics to the rendered pathway table', async () => {
+    const { SafPathwayComparisonTable: RealTable } = await vi.importActual<typeof import('@/components/saf-pathway-comparison-table')>('@/components/saf-pathway-comparison-table');
+    const model = mockReadModel();
+    getDashboardReadModel.mockResolvedValue({ ...model, market: { ...model.market,
+      values: { ...model.market.values, jet_eu_proxy_usd_per_l: 0.781, usd_per_eur: 1.0678 },
+      source_details: { jet_eu_proxy: { source: 'brent-derived', status: 'estimated', as_of: '2026-12-22T00:00:00Z' }, ecb: { source: 'ecb', status: 'live', as_of: '2026-12-23T00:00:00Z' } }
+    } });
+    render(await DashboardPage({ locale: 'zh' }));
+    const props = safTableProps.mock.calls[0][0];
+    expect(props.spreadBase).toBe('spot');
+    cleanup();
+    render(<RealTable {...props} pathways={[]} pathwayDetails={{}} />);
+    expect(screen.getByRole('columnheader', { name: '价差（对比航油现价）' })).toBeInTheDocument();
+    expect(screen.queryByText('价差（对比含碳成本航油）')).toBeNull();
+  });
+
   it('does not bleed copy across locale files', () => {
     const zh = JSON.stringify(messagesFor('zh').dashboard);
     const de = JSON.stringify(messagesFor('de').dashboard);

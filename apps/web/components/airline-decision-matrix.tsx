@@ -74,7 +74,7 @@ export function AirlineDecisionMatrix({ decision, reserveWeeks, pathwayKey, assu
           </p>
           {decision.saf_premium_pct != null && decision.saf_premium_basis != null && (
             <p className="mt-2 text-sm text-muted">
-              SAF 买方溢价 {decision.saf_premium_pct >= 0 ? '+' : ''}{decision.saf_premium_pct.toFixed(1)}%
+              SAF 买方溢价 {decision.saf_premium_pct >= 0 ? '+' : ''}{decision.saf_premium_pct.toFixed(1)}%{assumed ? '（假设）' : ''}
               {'（'}
               {decision.saf_premium_basis === 'market_reference'
                 ? `EASA ${decision.saf_reference_period ?? '—'} 市场参考价`
