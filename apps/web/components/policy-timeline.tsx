@@ -151,7 +151,7 @@ interface PolicyTimelineProps {
 }
 
 export function PolicyTimeline({ currentTimestamp = Date.now(), className = '', locale = 'zh' }: PolicyTimelineProps) {
-  const currentYear = new Date(currentTimestamp).getFullYear();
+  const currentYear = new Date(currentTimestamp).getUTCFullYear();
   const milestones = MILESTONES_BY_LOCALE[locale];
   const copy = COPY_BY_LOCALE[locale];
 
@@ -196,7 +196,7 @@ export function PolicyTimeline({ currentTimestamp = Date.now(), className = '', 
     // value, not a heading.
     <div className={`policy-timeline ${className}`}>
       <p className="mb-6 text-sm text-muted">
-        {copy.subheadingPrefix} {new Date(currentTimestamp).toLocaleDateString(copy.dateLocale)} {copy.subheadingSuffix}
+        {copy.subheadingPrefix} {new Date(currentTimestamp).toLocaleDateString(copy.dateLocale, { timeZone: 'UTC' })} {copy.subheadingSuffix}
       </p>
 
       <div className="relative space-y-6 pl-8">
