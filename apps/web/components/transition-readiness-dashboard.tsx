@@ -82,6 +82,7 @@ type Props = {
   initialDecision: AirlineDecisionResponse;
   initialReserve: ReserveSignal | null;
   policyTargets: PolicyTarget[];
+  projectJetReference: Figure;
 };
 
 type PathwayComparisonResponse = Parameters<typeof pathwayDetailsFromComparison>[0];
@@ -168,7 +169,8 @@ export function TransitionReadinessDashboard({
   initialTippingPoint,
   initialDecision,
   initialReserve,
-  policyTargets
+  policyTargets,
+  projectJetReference
 }: Props) {
   const [fossilJet, setFossilJet] = useState(initialTippingPoint.inputs.fossil_jet_usd_per_l);
   const [carbon, setCarbon] = useState(initialTippingPoint.inputs.carbon_price_eur_per_t);
@@ -411,6 +413,7 @@ export function TransitionReadinessDashboard({
           pathways={pathwayCostRows(tippingPoint)}
           selectedPathwayKey={selectedPathwayKey}
           pathwayDetails={pathwayDetails}
+          projectJetReference={projectJetReference}
         />
         <AirlineDecisionMatrix
           decision={decision}

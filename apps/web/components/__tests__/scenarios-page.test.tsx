@@ -5,13 +5,19 @@ import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { messagesFor, type Locale } from '@/lib/i18n';
 import type { DashboardReadModel } from '@/lib/dashboard-read-model';
+import type { Figure } from '@/lib/figure';
+
+const dashboardProps = vi.fn();
 
 vi.mock('@/components/scenario-registry', () => ({
   ScenarioRegistry: () => <div data-testid="scenario-registry">registry</div>
 }));
 
 vi.mock('@/components/transition-readiness-dashboard', () => ({
-  TransitionReadinessDashboard: () => <div data-testid="transition-readiness">readiness</div>
+  TransitionReadinessDashboard: (props: { projectJetReference?: Figure }) => {
+    dashboardProps(props);
+    return <div data-testid="transition-readiness">readiness</div>;
+  }
 }));
 
 vi.mock('@/lib/dashboard-read-model', () => ({
@@ -117,6 +123,7 @@ function makeReadModel(overrides: Partial<DashboardReadModel> = {}): DashboardRe
 
 describe('ScenariosPage', () => {
   beforeEach(() => {
+    dashboardProps.mockReset();
     vi.mocked(getDashboardReadModel).mockResolvedValue(makeReadModel());
   });
 
@@ -264,5 +271,130 @@ describe('ScenariosPage', () => {
     expect(zh).toMatch(/情景工作区/);
     expect(en).toMatch(/Scenario Workbench/);
     expect(de).toMatch(/Szenario-Workbench/);
+  });
+
+  it('passes the derived EUR/L jet reference to the readiness dashboard on zh', async () => {
+    const base = makeReadModel();
+    vi.mocked(getDashboardReadModel).mockResolvedValue(
+      makeReadModel({
+        market: {
+          ...base.market,
+          values: {
+            ...base.market.values,
+            jet_eu_proxy_usd_per_l: 0.781,
+            usd_per_eur: 1.0678
+          },
+          source_details: {
+            jet_eu_proxy: { source: 'brent-derived', status: 'estimated', as_of: '2026-12-22T00:00:00Z' },
+            ecb: { source: 'ecb', status: 'live', as_of: '2026-12-23T00:00:00Z' }
+          }
+        }
+      })
+    );
+
+    render(await ScenariosPage({ locale: 'zh' }));
+
+    const reference = dashboardProps.mock.calls[0]?.[0]?.projectJetReference as Figure | undefined;
+    expect(reference).toBeDefined();
+    expect(reference?.value).toBeCloseTo(0.781 / 1.0678, 10);
+    expect(reference?.unit).toBe('EUR/L');
+  });
+
+  it('passes a missing jet reference when the EU jet proxy is missing', async () => {
+    const base = makeReadModel();
+    vi.mocked(getDashboardReadModel).mockResolvedValue(
+      makeReadModel({
+        market: {
+          ...base.market,
+          values: {
+            ...base.market.values,
+            jet_eu_proxy_usd_per_l: null,
+            usd_per_eur: 1.0678
+          },
+          source_details: {
+            jet_eu_proxy: { source: 'brent-derived', status: 'missing', as_of: '2026-12-22T00:00:00Z' },
+            ecb: { source: 'ecb', status: 'live', as_of: '2026-12-23T00:00:00Z' }
+          }
+        }
+      })
+    );
+
+    render(await ScenariosPage({ locale: 'zh' }));
+
+    const reference = dashboardProps.mock.calls[0]?.[0]?.projectJetReference as Figure | undefined;
+    expect(reference).toBeDefined();
+    expect(reference?.value).toBeNull();
+    expect(reference?.value).not.toBe(0);
+    expect(reference?.reason).toBe(messagesFor('zh').saf_project_economics.missing_reference);
+  });
+
+  it('passes a missing jet reference when the dated ECB rate is missing', async () => {
+    const base = makeReadModel();
+    vi.mocked(getDashboardReadModel).mockResolvedValue(
+      makeReadModel({
+        market: {
+          ...base.market,
+          values: {
+            ...base.market.values,
+            jet_eu_proxy_usd_per_l: 0.781,
+            usd_per_eur: null
+          },
+          source_details: {
+            jet_eu_proxy: { source: 'brent-derived', status: 'estimated', as_of: '2026-12-22T00:00:00Z' },
+            ecb: { source: 'ecb', status: 'missing', as_of: '2026-12-23T00:00:00Z' }
+          }
+        }
+      })
+    );
+
+    render(await ScenariosPage({ locale: 'zh' }));
+
+    const reference = dashboardProps.mock.calls[0]?.[0]?.projectJetReference as Figure | undefined;
+    expect(reference).toBeDefined();
+    expect(reference?.value).toBeNull();
+    expect(reference?.value).not.toBe(0);
+    expect(reference?.reason).toBe(messagesFor('zh').saf_project_economics.missing_reference);
+  });
+
+  it('passes a missing jet reference on read-model fallback without using default tipping-point inputs', async () => {
+    const base = makeReadModel();
+    vi.mocked(getDashboardReadModel).mockResolvedValue(
+      makeReadModel({
+        isFallback: true,
+        error: 'API unavailable',
+        tippingPoint: null,
+        airlineDecision: null,
+        reserve: null,
+        market: {
+          ...base.market,
+          source_status: {
+            overall: 'offline',
+            confidence: 0,
+            freshness_minutes: null,
+            fallback_rate: 100,
+            is_fallback: true
+          },
+          values: {
+            ...base.market.values,
+            jet_usd_per_l: 0.73,
+            jet_eu_proxy_usd_per_l: null,
+            usd_per_eur: null
+          },
+          source_details: {
+            jet_eu_proxy: { source: 'brent-derived', status: 'missing', as_of: '2026-12-22T00:00:00Z' },
+            ecb: { source: 'ecb', status: 'missing', as_of: '2026-12-23T00:00:00Z' }
+          }
+        }
+      })
+    );
+
+    render(await ScenariosPage({ locale: 'zh' }));
+
+    const reference = dashboardProps.mock.calls[0]?.[0]?.projectJetReference as Figure | undefined;
+    expect(reference).toBeDefined();
+    expect(reference?.value).toBeNull();
+    expect(reference?.value).not.toBe(0);
+    expect(reference?.basis).not.toBe('assumption');
+    expect(reference?.reason).toBe(messagesFor('zh').saf_project_economics.missing_reference);
   });
 });

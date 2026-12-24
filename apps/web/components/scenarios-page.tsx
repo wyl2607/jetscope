@@ -6,6 +6,7 @@ import { SourceFooter, type SourceRef } from '@/components/source-footer';
 import { TransitionReadinessDashboard } from '@/components/transition-readiness-dashboard';
 import { buildApiUrl } from '@/lib/api-config';
 import { getDashboardReadModel } from '@/lib/dashboard-read-model';
+import { esgSafJetReference } from '@/lib/esg-saf-economics';
 import { derived, type Figure } from '@/lib/figure';
 import { messagesFor, type Locale, type ScenariosMessages } from '@/lib/i18n';
 import { NAV_ENTRIES } from '@/lib/navigation';
@@ -396,7 +397,8 @@ function WorkspacePanels({
   reserve,
   tippingPoint,
   airlineDecision,
-  policyTargets
+  policyTargets,
+  projectJetReference
 }: {
   copy: ScenariosMessages;
   locale: Locale;
@@ -405,6 +407,7 @@ function WorkspacePanels({
   tippingPoint: TippingPointResponse;
   airlineDecision: AirlineDecisionResponse;
   policyTargets: PolicyTarget[];
+  projectJetReference: Figure;
 }) {
   return (
     <>
@@ -415,6 +418,7 @@ function WorkspacePanels({
             initialTippingPoint={tippingPoint}
             initialDecision={airlineDecision}
             policyTargets={policyTargets}
+            projectJetReference={projectJetReference}
           />
         </Panel>
       ) : null}
@@ -526,6 +530,7 @@ export async function ScenariosPage({ locale }: { locale: Locale }) {
   const tippingPoint = readModel.tippingPoint ?? defaultTippingPointResponse();
   const airlineDecision = readModel.airlineDecision ?? defaultAirlineDecisionResponse();
   const reserve = readModel.reserve;
+  const projectJetReference = esgSafJetReference(readModel.market, locale);
   const asOf = surface.show_transition_readiness
     ? usingDefaultTippingPoint
       ? null
@@ -616,6 +621,7 @@ export async function ScenariosPage({ locale }: { locale: Locale }) {
           tippingPoint={tippingPoint}
           airlineDecision={airlineDecision}
           policyTargets={policyTargets}
+          projectJetReference={projectJetReference}
         />
       ) : (
         <ReviewPanels copy={copy} locale={locale} readModel={readModel} />
