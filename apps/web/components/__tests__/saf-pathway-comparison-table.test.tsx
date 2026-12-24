@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SafPathwayComparisonTable } from '@/components/saf-pathway-comparison-table';
+import { SafPathwayComparisonTable, splitSpreadLabel } from '@/components/saf-pathway-comparison-table';
 import { esgSafJetReference } from '@/lib/esg-saf-economics';
 import { toPathwayCostRow } from '@/lib/pathways-read-model';
 
@@ -70,9 +70,13 @@ describe('SafPathwayComparisonTable', () => {
     expect(screen.queryByRole('columnheader', { name: /^价差$/ })).toBeNull();
     expect(screen.queryByRole('columnheader', { name: other })).toBeNull();
     expect(header).toHaveClass('whitespace-normal');
-    expect(header.querySelector('wbr')).not.toBeNull();
+    expect(header.querySelector('span')).toHaveClass('block', 'whitespace-nowrap');
     expect(header.closest('table')?.parentElement).toHaveClass('overflow-x-auto');
     expect(screen.getByText('10.0% 至 20.0%').closest('td')).toHaveClass('whitespace-nowrap');
+  });
+
+  it('splits ASCII bracket labels before the bracket', () => {
+    expect(splitSpreadLabel('Spread (vs spot jet price)')).toEqual(['Spread ', '(vs spot jet price)']);
   });
 
   it('renders without crashing', () => {

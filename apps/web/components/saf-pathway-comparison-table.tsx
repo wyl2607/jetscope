@@ -43,6 +43,13 @@ const maturityLabels: Record<string, string> = {
   future: '未来路径'
 };
 
+export function splitSpreadLabel(label: string): [string, string] {
+  const bracket = [label.indexOf('（'), label.indexOf('(')]
+    .filter((index) => index >= 0)
+    .sort((a, b) => a - b)[0] ?? label.length;
+  return [label.slice(0, bracket), label.slice(bracket)];
+}
+
 export function pathwayDetailsFromComparison(response: PathwayComparisonWire): PathwayDetailsByKey {
   return Object.fromEntries(
     response.rows.map((row) => {
@@ -70,7 +77,7 @@ export function pathwayDetailsFromComparison(response: PathwayComparisonWire): P
 export function SafPathwayComparisonTable({ spreadBase, pathways, selectedPathwayKey, pathwayDetails, sources, projectJetReference, assumed = false }: Props) {
   const economicsCopy = messagesFor('zh').saf_project_economics;
   const spreadLabel = economicsCopy[`spread_${spreadBase}`];
-  const bracket = spreadLabel.indexOf('（');
+  const [spreadPrefix, spreadBracket] = splitSpreadLabel(spreadLabel);
   const [fetchedDetails, setFetchedDetails] = useState<PathwayDetailsByKey>({});
   useEffect(() => {
     if (pathwayDetails) return;
@@ -109,10 +116,10 @@ export function SafPathwayComparisonTable({ spreadBase, pathways, selectedPathwa
               <th className="py-3 pr-4">路径</th>
               <th className="py-3 pr-4">净成本</th>
               <th className="py-3 pr-4">CO₂ 减排</th>
-              <th className="py-3 pr-4">成熟度</th>
-              <th className="py-3 pr-4">状态</th>
-              <th className="min-w-40 whitespace-normal py-3 pr-4" aria-label={spreadLabel}>
-                {spreadLabel.slice(0, bracket)}<wbr />{spreadLabel.slice(bracket)}
+              <th className="whitespace-nowrap py-3 pr-4">成熟度</th>
+              <th className="min-w-28 py-3 pr-4">状态</th>
+              <th className="whitespace-normal py-3 pr-4" aria-label={spreadLabel}>
+                {spreadPrefix}<span className="block whitespace-nowrap">{spreadBracket}</span>
               </th>
               {showSources ? <th className="py-3">来源可信度</th> : null}
               <th className="py-3">{economicsCopy.column}</th>
@@ -154,7 +161,7 @@ export function SafPathwayComparisonTable({ spreadBase, pathways, selectedPathwa
                       <FigureValue figure={details.carbonReduction} locale="zh" size="inline" showTimestamp={false} />
                     ) : '无数据'}
                   </td>
-                  <td className="py-3 pr-4">
+                  <td className="whitespace-nowrap py-3 pr-4">
                     {details ? maturityLabels[details.maturityLevel] ?? details.maturityLevel : '无数据'}
                   </td>
                   <td className={`py-3 pr-4 font-medium ${statusColor}`}>{assumed ? '需复核（含假设输入）' : pathway.status}</td>
@@ -168,7 +175,7 @@ export function SafPathwayComparisonTable({ spreadBase, pathways, selectedPathwa
                     )}
                   </td>
                   {showSources ? (
-                    <td className="py-3">
+                    <td className="py-3 pr-4">
                       {sources?.[pathway.pathway_key] ? (
                         <div>
                           <div className="text-ink">

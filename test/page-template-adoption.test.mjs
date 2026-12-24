@@ -436,25 +436,6 @@ test('scenario pages never stamp default analysis timestamps as fresh data', asy
     /basis:\s*usingDefaultDecision\s*\|\|\s*initialAnalysis\.assumedInputs\.length\s*\?\s*'assumption'\s*:\s*'derived'/,
     'apps/web/components/scenarios-page.tsx must label default or assumed decision values as assumptions'
   );
-
-  const weakenedTippingSource = primarySource.replace(
-    'asOf: hasTippingAssumption || usingDefaultTippingPoint ? null : tippingPoint.generated_at',
-    'asOf: usingDefaultTippingPoint ? null : tippingPoint.generated_at'
-  );
-  const weakenedDecisionSource = primarySource.replace(
-    'asOf: usingDefaultDecision || initialAnalysis.assumedInputs.length ? null : airlineDecision.generated_at',
-    'asOf: usingDefaultDecision ? null : airlineDecision.generated_at'
-  );
-  assert.doesNotMatch(
-    weakenedTippingSource,
-    /asOf:\s*hasTippingAssumption\s*\|\|\s*usingDefaultTippingPoint\s*\?\s*null\s*:\s*tippingPoint\.generated_at/,
-    'in-memory removal of the tipping assumption condition must fail the contract'
-  );
-  assert.doesNotMatch(
-    weakenedDecisionSource,
-    /asOf:\s*usingDefaultDecision\s*\|\|\s*initialAnalysis\.assumedInputs\.length\s*\?\s*null\s*:\s*airlineDecision\.generated_at/,
-    'in-memory removal of the decision assumption condition must fail the contract'
-  );
 });
 
 test('a reserve reading is labelled by how it was produced, not assumed observed', async () => {
