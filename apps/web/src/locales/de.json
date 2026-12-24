@@ -1015,6 +1015,7 @@
     }
   },
   "scenarios": {
+    "analysis_unavailable": "Analyseergebnis derzeit nicht verfügbar",
     "meta_title": "Szenario-Workbench",
     "meta_description": "Deutsche JetScope-Ansicht für gespeicherte SAF-Übergangsannahmen, Marktkontext, Risikosignale und geschützte Schreibgrenzen.",
     "eyebrow": "Szenarioprüfung",

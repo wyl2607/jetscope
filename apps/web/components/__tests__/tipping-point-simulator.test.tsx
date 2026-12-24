@@ -1,10 +1,16 @@
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { TippingPointSimulator } from '@/components/tipping-point-simulator';
 import { assumed } from '@/lib/figure';
 import { toPathwayCostRow } from '@/lib/pathways-read-model';
 
 describe('TippingPointSimulator', () => {
+  it('preserves the existing null-decision rendering for other pages', () => {
+    render(<TippingPointSimulator tippingPoint={null} decision={null} reserveWeeks={assumed({ value: 3, unit: 'weeks', sourceId: 'test', method: 'fixture' })} />);
+    expect(screen.getAllByText('0%')).toHaveLength(5);
+    expect(screen.queryByText('分析结果暂不可用')).toBeNull();
+  });
+
   it('renders without crashing', () => {
     const decision = {
       signal: 'cut_capacity',

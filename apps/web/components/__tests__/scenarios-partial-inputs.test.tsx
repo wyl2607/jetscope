@@ -247,8 +247,8 @@ describe('zh scenarios result provenance', () => {
       if (url.pathname.includes('/tipping-point')) return Promise.reject(new Error('tipping unavailable'));
     };
     render(await ScenariosPage({ locale: 'zh' }));
-    expect(cells()[4]).toHaveTextContent('需复核');
-    expect(screen.getByText('转型信号', { selector: 'article > div' }).closest('article')).toHaveTextContent('需复核');
+    expect(screen.queryByRole('link', { name: /HEFA · 项目经济性/ })).toBeNull();
+    expect(screen.getByText('转型信号', { selector: 'article > div' }).closest('article')).toHaveTextContent('分析结果暂不可用');
     expect(screen.getByText(/临界点分析.*(?:没有返回结果|无响应)/)).toBeInTheDocument();
     expect(screen.queryByText(/航司决策.*(?:没有返回结果|无响应)/)).toBeNull();
     expect(screen.getByText('航司决策矩阵').closest('section')).toHaveTextContent(published ? 'Incremental adjustment' : '需复核');
@@ -276,7 +276,7 @@ describe('zh scenarios result provenance', () => {
     expect(screen.getAllByText(/航司决策.*(?:没有返回结果|无响应)/)).toHaveLength(2);
     expect(screen.queryByText(/临界点分析.*(?:没有返回结果|无响应)/)).toBeNull();
     await waitFor(() => expect(analysisUrls().some((url) => url.pathname.startsWith('/api/'))).toBe(true));
-    expect(screen.getByText('航司决策矩阵').closest('section')).toHaveTextContent('需复核（含假设输入）');
+    expect(screen.getByText('航司决策矩阵').closest('section')).toHaveTextContent('分析结果暂不可用');
     await act(async () => { for (const { url, response } of clients) response.resolve(ok(url.pathname.includes('tipping-point') ? apiResult(url).tipping : apiResult(url).decision)); });
     await waitFor(() => expect(screen.getByText('航司决策矩阵').closest('section')).toHaveTextContent(published ? 'Incremental adjustment' : '需复核'));
     expect(analysisUrls().filter((url) => !url.pathname.startsWith('/api/') && url.pathname.includes('tipping-point'))).toHaveLength(published ? 0 : 1);
@@ -328,6 +328,11 @@ describe('zh scenarios result provenance', () => {
     await finish();
     expectRow('42.3%', false);
     expect(screen.queryByText('需复核（含假设输入）')).toBeNull();
+    fireEvent.change(screen.getByLabelText('补贴'), { target: { value: '0.05' } });
+    await finish();
+    expectRow('42.3%', true);
+    expect(screen.getByText('航司决策矩阵').closest('section')).not.toHaveTextContent('需复核（含假设输入）');
+    expect(screen.getByText('航司响应概率').parentElement).not.toHaveTextContent('概率基于假设输入计算');
   });
 
   it('retains mixed inputs and both placeholders when server and client endpoints fail', async () => {
@@ -336,14 +341,16 @@ describe('zh scenarios result provenance', () => {
     expect(screen.getByLabelText('化石航油价格')).toHaveValue('0.781');
     expect(screen.getByLabelText('储备周数')).toHaveValue('3');
     expect(screen.getByLabelText('碳价（假设）')).toHaveValue('95');
-    expect(cells()[4]).toHaveTextContent('需复核（含假设输入）');
+    expect(screen.queryByRole('link', { name: /HEFA · 项目经济性/ })).toBeNull();
+    expect(screen.getAllByText('分析结果暂不可用').length).toBeGreaterThan(0);
     expect(screen.queryByText('inflection')).toBeNull();
     await waitFor(() => expect(screen.getByText(/保留上次结果及其假设标记/)).toBeInTheDocument());
     for (const url of analysisUrls()) {
       expect(Number(url.searchParams.get('fossil_jet_usd_per_l'))).toBe(0.781);
       expect(Number(url.searchParams.get('carbon_price_eur_per_t'))).toBe(95);
     }
-    expect(cells()[4]).toHaveTextContent('需复核（含假设输入）');
+    expect(screen.queryByRole('link', { name: /HEFA · 项目经济性/ })).toBeNull();
+    expect(screen.getAllByText('分析结果暂不可用').length).toBeGreaterThan(0);
   });
 
   it('initializes reserve from decision inputs', () => {
@@ -359,6 +366,113 @@ describe('zh scenarios result provenance', () => {
     expect(screen.getByLabelText('化石航油价格（假设）')).toHaveValue('1.3');
     expect(screen.getByLabelText('碳价（假设）')).toHaveValue('95');
     expect(screen.getByLabelText('储备周数（假设）')).toHaveValue('3');
-    expect(cells()[4]).toHaveTextContent('需复核');
+    expect(screen.queryByRole('link', { name: /HEFA · 项目经济性/ })).toBeNull();
   });
+});
+
+
+describe('unavailable analysis outputs', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it.each(['tipping', 'decision', 'both', 'fallback'] as const)('hides only unavailable %s outputs through client failure and recovery', async (failure) => {
+    const model = makeReadModel();
+    model.isFallback = failure === 'fallback';
+    vi.mocked(getDashboardReadModel).mockResolvedValue(model);
+    const real = result();
+    const realDecision = { ...real.decision, saf_premium_pct: 18.2, saf_premium_basis: 'market_reference' as const,
+      probabilities: { raise_fares: 0.61, cut_capacity: 0.17, buy_spot_saf: 0.11, sign_long_term_offtake: 0.07, ground_routes: 0.04 } };
+    const pending: { url: URL; response: ReturnType<typeof deferred> }[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'http://test');
+      if (url.pathname.includes('/policies/')) return ok([]);
+      if (url.pathname.includes('/pathways/')) return ok({ rows: [] });
+      if (url.pathname.startsWith('/api/')) {
+        const response = deferred(); pending.push({ url, response }); return response.promise;
+      }
+      if (failure === 'both' || url.pathname.includes(failure === 'tipping' ? 'tipping-point' : 'airline-decision')) throw new Error('server offline');
+      return ok(url.pathname.includes('tipping-point') ? real.tipping : realDecision);
+    }));
+    const { container } = render(await ScenariosPage({ locale: 'zh' }));
+    const tippingUnavailable = failure !== 'decision';
+    const decisionUnavailable = failure !== 'tipping';
+    const check = () => {
+      expect(screen.getByLabelText(failure === 'fallback' ? '化石航油价格（假设）' : '化石航油价格')).toHaveValue(failure === 'fallback' ? '1.3' : '0.781');
+      expect(screen.getByLabelText('碳价（假设）')).toHaveValue('95');
+      expect(screen.getByLabelText(failure === 'fallback' ? '储备周数（假设）' : '储备周数')).toHaveValue('3');
+      expect(screen.getByText('路径', { selector: 'span' }).closest('label')!.querySelector('select')).toHaveValue('hefa');
+      expect(screen.getByText('储备', { selector: 'p' }).parentElement).toHaveTextContent('3.0 weeks');
+      expect(screen.getAllByText('分析结果暂不可用').length).toBeGreaterThan(0);
+      expect(container.textContent).not.toMatch(/\$1\.00|\$1\.50|1\.00 USD|1\.50 USD|0\.0% 至 15\.0%|(?<![\d.])(?:45|30)%/);
+      if (tippingUnavailable) {
+        for (const label of ['有效化石航油成本', '最优路径', '转型信号']) {
+          const card = screen.getByText(label, { selector: 'article > div' }).closest('article')!;
+          expect(card).toHaveTextContent('分析结果暂不可用');
+          expect(card).not.toHaveTextContent('1.30');
+          expect(card.querySelector('[class*="text-warning"], [class*="text-accent"], [class*="text-success"]')).toBeNull();
+        }
+        expect(screen.queryByRole('link', { name: /HEFA · 项目经济性/ })).toBeNull();
+        expect(screen.getByText('情景成本堆栈').closest('section')!.querySelector('[style]')).toBeNull();
+        const priceChart = screen.getByTestId('fuel-vs-saf-price-chart-empty');
+        expect(priceChart).toHaveTextContent('分析结果暂不可用');
+        expect(priceChart.querySelector('[style]')).toBeNull();
+        expect(screen.getByText('最接近临界点').parentElement?.parentElement).toHaveTextContent('分析结果暂不可用');
+      } else expectRow('42.3%', true);
+      const matrix = screen.getByText('航司决策矩阵').closest('section')!;
+      const simulator = screen.getByText('航司响应概率').parentElement!;
+      if (decisionUnavailable) {
+        expect(matrix).toHaveTextContent('分析结果暂不可用');
+        expect(simulator).toHaveTextContent('分析结果暂不可用');
+        expect(matrix).not.toHaveTextContent('18.2%');
+        expect(simulator).not.toHaveTextContent('0%');
+        expect(matrix.querySelector('[style]')).toBeNull();
+      } else {
+        expect(matrix).toHaveTextContent('61%');
+        expect(matrix).toHaveTextContent('+18.2%');
+        expect(simulator).toHaveTextContent('61%');
+      }
+    };
+    check();
+    await act(async () => { for (const request of pending.splice(0)) {
+      const fails = request.url.pathname.includes('tipping-point') ? tippingUnavailable : decisionUnavailable;
+      if (fails) request.response.reject(new Error('client offline'));
+      else request.response.resolve(ok(request.url.pathname.includes('tipping-point') ? real.tipping : realDecision));
+    } });
+    expect(screen.getByText(/保留上次结果及其假设标记/)).toBeInTheDocument();
+    check();
+    fireEvent.change(screen.getByLabelText('补贴'), { target: { value: '0.05' } });
+    await act(async () => { for (const request of pending.splice(0)) request.response.resolve(ok(request.url.pathname.includes('tipping-point') ? real.tipping : realDecision)); });
+    await waitFor(() => expectRow('42.3%', true));
+    expect(screen.getByText('航司决策矩阵').closest('section')).toHaveTextContent('61%');
+    expect(screen.getByText('航司响应概率').parentElement).toHaveTextContent('61%');
+    expect(screen.getByText('有效化石航油成本', { selector: 'article > div' }).closest('article')).not.toHaveTextContent('分析结果暂不可用');
+  });
+  it.each(['tipping', 'decision'] as const)('updates successful client %s independently while the other request is pending or fails', async (successful) => {
+    const model = makeReadModel();
+    model.isFallback = true;
+    vi.mocked(getDashboardReadModel).mockResolvedValue(model);
+    const requests: { url: URL; response: ReturnType<typeof deferred> }[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), 'http://test');
+      if (!url.pathname.includes('/analysis/')) return ok({ rows: [] });
+      const response = deferred(); requests.push({ url, response }); return response.promise;
+    }));
+    render(await ScenariosPage({ locale: 'zh' }));
+    const matching = (url: URL) => url.pathname.includes(successful === 'tipping' ? 'tipping-point' : 'airline-decision');
+    const success = requests.find(({ url }) => matching(url))!;
+    const failed = requests.find(({ url }) => !matching(url))!;
+    await act(async () => success.response.resolve(ok(successful === 'tipping' ? result().tipping : result().decision)));
+    const check = () => {
+      if (successful === 'tipping') {
+        expectRow('42.3%', true);
+        expect(screen.getByText('航司决策矩阵').closest('section')).toHaveTextContent('分析结果暂不可用');
+      } else {
+        expect(screen.getByText('航司决策矩阵').closest('section')).toHaveTextContent('45%');
+        expect(screen.getByTestId('fuel-vs-saf-price-chart-empty')).toHaveTextContent('分析结果暂不可用');
+      }
+    };
+    check();
+    await act(async () => failed.response.reject(new Error('client offline')));
+    check();
+    expect(screen.getByText(/保留上次结果及其假设标记/)).toBeInTheDocument();
+  });
+
 });

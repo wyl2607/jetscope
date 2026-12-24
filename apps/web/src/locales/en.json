@@ -1014,6 +1014,7 @@
     }
   },
   "scenarios": {
+    "analysis_unavailable": "Analysis result temporarily unavailable",
     "meta_title": "Scenario Workbench",
     "meta_description": "English JetScope scenario review surface for saved assumptions, market context, risk signals, and protected write boundaries.",
     "eyebrow": "Scenario review",

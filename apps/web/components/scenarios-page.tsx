@@ -305,7 +305,9 @@ function WorkspaceSignals({
   const decisionAssumed = assumedInputs.length > 0;
   const tippingInputsAllAssumed = assumedInputs.includes('jet') && assumedInputs.includes('carbon');
   const decisionInputsAllAssumed = assumedInputs.includes('jet') && assumedInputs.includes('carbon') && assumedInputs.includes('reserve');
-  const tippingSignal = usingDefaultTippingPoint || tippingAssumed
+  const tippingSignal = usingDefaultTippingPoint
+    ? { label: copy.analysis_unavailable, tone: 'text-muted' }
+    : tippingAssumed
     ? { label: tippingAssumed ? copy.transition_signal.needs_review_assumed : copy.transition_signal.needs_review, tone: 'text-warning' }
     : tippingPointLabel(tippingPoint.signal, copy.transition_signal);
   const fallbackCount = assumedInputs.length;
@@ -344,8 +346,8 @@ function WorkspaceSignals({
       />
       <MetricCard
         label={copy.airline_signal.label}
-        value={decisionAssumed ? copy.airline_signal.needs_review_assumed : usingDefaultDecision ? copy.airline_signal.needs_review : airlineDecisionLabel(airlineDecision.signal, copy.airline_signal)}
-        valueClassName={decisionAssumed || usingDefaultDecision ? 'text-warning' : 'text-accent'}
+        value={usingDefaultDecision ? copy.analysis_unavailable : decisionAssumed ? copy.airline_signal.needs_review_assumed : airlineDecisionLabel(airlineDecision.signal, copy.airline_signal)}
+        valueClassName={usingDefaultDecision ? 'text-muted' : decisionAssumed ? 'text-warning' : 'text-accent'}
         hint={usingDefaultDecision ? copy.source_airline_fallback : decisionAssumed ? fill(copy.transition_signal[decisionInputsAllAssumed ? 'assumed_hint_all' : 'assumed_hint'], { inputs: assumptionDescription(copy, assumedInputs, tippingPoint, airlineDecision) }) : copy.airline_signal.hint}
       />
       <MetricCard

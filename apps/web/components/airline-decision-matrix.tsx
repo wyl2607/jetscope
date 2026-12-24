@@ -7,6 +7,7 @@ type Props = {
   reserveWeeks: Figure;
   pathwayKey: string;
   assumed?: boolean;
+  unavailableMessage?: string;
 };
 
 const DECISION_COPY: Record<
@@ -39,7 +40,7 @@ function probabilityLabel(value: number): string { // figure-contract-lint-ignor
   return `${Math.round(value * 100)}%`;
 }
 
-export function AirlineDecisionMatrix({ decision, reserveWeeks, pathwayKey, assumed = false }: Props) {
+export function AirlineDecisionMatrix({ decision, reserveWeeks, pathwayKey, assumed = false, unavailableMessage }: Props) {
   if (!decision) {
     return (
       <section className="min-w-0 rounded-2xl border border-line bg-surface/90 p-4 sm:p-5">
@@ -53,7 +54,7 @@ export function AirlineDecisionMatrix({ decision, reserveWeeks, pathwayKey, assu
             </p>
           </div>
         </div>
-        <p className="text-sm text-muted">决策模型暂不可用。</p>
+        <p className="text-sm text-muted">{unavailableMessage ?? '决策模型暂不可用。'}</p>
       </section>
     );
   }
@@ -74,7 +75,7 @@ export function AirlineDecisionMatrix({ decision, reserveWeeks, pathwayKey, assu
           </p>
           {decision.saf_premium_pct != null && decision.saf_premium_basis != null && (
             <p className="mt-2 text-sm text-muted">
-              SAF 买方溢价 {decision.saf_premium_pct >= 0 ? '+' : ''}{decision.saf_premium_pct.toFixed(1)}%{assumed ? '（假设）' : ''}
+              SAF 买方溢价（对比含碳成本航油）<span className="whitespace-nowrap">{decision.saf_premium_pct >= 0 ? '+' : ''}{decision.saf_premium_pct.toFixed(1)}%</span>{assumed ? '（假设）' : ''}
               {'（'}
               {decision.saf_premium_basis === 'market_reference'
                 ? `EASA ${decision.saf_reference_period ?? '—'} 市场参考价`

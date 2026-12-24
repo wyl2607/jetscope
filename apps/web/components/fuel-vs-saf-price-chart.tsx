@@ -7,7 +7,7 @@ import type { PathwayCostRow } from '@/lib/pathways-read-model';
 
 type Props = {
   fossilJetUsdPerL: Figure;
-  effectiveFossilJetUsdPerL: Figure;
+  effectiveFossilJetUsdPerL: Figure | null;
   pathways: PathwayCostRow[];
   assumed?: boolean;
 };
@@ -25,6 +25,9 @@ export function FuelVsSafPriceChart({
   pathways,
   assumed = false
 }: Props) {
+  if (!effectiveFossilJetUsdPerL) {
+    return <p className="text-sm text-muted" data-testid="fuel-vs-saf-price-chart-empty">— {messagesFor('zh').scenarios.analysis_unavailable}</p>;
+  }
   // Axis scale: only known values. Unknown never becomes 0 (would skew the range).
   const knownValues = [
     fossilJetUsdPerL.value,

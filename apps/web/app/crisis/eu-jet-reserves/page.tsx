@@ -243,9 +243,9 @@ export default async function EuJetReserveCrisisPage() {
       </Panel>
 
       <Panel title="当前与压力情景下的 SAF 竞争力" why="比较不同油价情景下 Jet-A 与 HEFA 成本距离，判断采购窗口需要哪些输入先被复核。">
-        <div className="overflow-x-auto">
+        <div className="min-w-0 max-w-full overflow-x-auto">
           <table className="w-full border-separate border-spacing-y-2 text-sm tabular-nums text-muted">
-            <thead><tr className="text-left text-subtle"><th className="py-3 pr-4">油价情景</th><th className="py-3 pr-4">Jet-A 成本</th><th className="py-3 pr-4">HEFA SAF 成本</th><th className="py-3 pr-4">SAF 溢价</th><th className="py-3">信号</th></tr></thead>
+            <thead><tr className="text-left text-subtle"><th className="py-3 pr-4">油价情景</th><th className="py-3 pr-4">Jet-A 成本</th><th className="py-3 pr-4">HEFA SAF 成本</th><th className="whitespace-normal py-3 pr-4" aria-label="SAF 溢价（对比航油现价）">SAF 溢价<wbr /><span className="whitespace-nowrap">（对比航油现价）</span></th><th className="py-3">信号</th></tr></thead>
             <tbody>
               <tr className="bg-surface-muted"><td className="py-3 pr-4">$80/bbl</td><td className="py-3 pr-4">~$0.95/L</td><td className="py-3 pr-4">$1.60–1.85/L</td><td className="py-3 pr-4 text-danger">+70–95%</td><td className="py-3 text-danger">SAF 经济性不足</td></tr>
               <CurrentSafBreakpointRow />

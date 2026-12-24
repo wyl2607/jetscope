@@ -4,6 +4,11 @@ import { AirlineDecisionMatrix } from '@/components/airline-decision-matrix';
 import { assumed } from '@/lib/figure';
 
 describe('AirlineDecisionMatrix', () => {
+  it('preserves the existing empty state for callers outside the scenarios dashboard', () => {
+    render(<AirlineDecisionMatrix decision={null} reserveWeeks={assumed({ value: 3, unit: 'weeks', sourceId: 'test', method: 'fixture' })} pathwayKey="hefa" />);
+    expect(screen.getByText('决策模型暂不可用。')).toBeInTheDocument();
+  });
+
   it('renders without crashing', () => {
     const decision = {
       signal: 'cut_capacity',
@@ -35,7 +40,8 @@ describe('AirlineDecisionMatrix', () => {
     );
 
     expect(container.firstChild).not.toBeNull();
-    expect(screen.getByText('SAF 买方溢价 +18.2%（EASA 2025 市场参考价）· 概率为启发式情景，不是观测')).toBeInTheDocument();
+    expect(screen.getByText('+18.2%')).toHaveClass('whitespace-nowrap');
+    expect(screen.getByText(/SAF 买方溢价/)).toHaveTextContent('SAF 买方溢价（对比含碳成本航油）+18.2%（EASA 2025 市场参考价）· 概率为启发式情景，不是观测');
   });
 
   it('shows the applied EU ETS SAF allowance coverage in the premium basis line', () => {
@@ -70,10 +76,8 @@ describe('AirlineDecisionMatrix', () => {
     );
 
     expect(
-      screen.getByText(
-        'SAF 买方溢价 +28.4%（生产成本估算，已计 EU ETS SAF 配额补贴 50%）· 概率为启发式情景，不是观测'
-      )
-    ).toBeInTheDocument();
+      screen.getByText(/SAF 买方溢价/)
+    ).toHaveTextContent('SAF 买方溢价（对比含碳成本航油）+28.4%（生产成本估算，已计 EU ETS SAF 配额补贴 50%）· 概率为启发式情景，不是观测');
   });
 
   it('marks the decision badge and probabilities as assumed when inputs are assumed', () => {
@@ -92,7 +96,7 @@ describe('AirlineDecisionMatrix', () => {
       />
     );
     expect(screen.getByText('需复核（含假设输入）')).toBeInTheDocument();
-    expect(screen.getByText(/SAF 买方溢价/)).toHaveTextContent('SAF 买方溢价 +18.2%（假设）（EASA 2025 市场参考价）');
+    expect(screen.getByText(/SAF 买方溢价/)).toHaveTextContent('SAF 买方溢价（对比含碳成本航油）+18.2%（假设）（EASA 2025 市场参考价）');
     expect(screen.getByText(/概率基于假设输入计算/)).toBeInTheDocument();
   });
   it('marks probabilities without premium metadata when the decision is assumed', () => {

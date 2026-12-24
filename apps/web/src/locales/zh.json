@@ -990,6 +990,7 @@
     }
   },
   "scenarios": {
+    "analysis_unavailable": "分析结果暂不可用",
     "meta_title": "情景工作区",
     "meta_description": "管理 SAF 转型情景、比较政策路径，并通过持久化情景库工作流监测就绪度信号。",
     "eyebrow": "情景工作区",
@@ -1003,7 +1004,7 @@
     "transition_signal": {
       "label": "转型信号",
       "hint": "当前临界点模型对 SAF 成本相对化石航油的判断。",
-      "hint_fallback": "临界点接口没有返回结果，当前结论来自内置假设。",
+      "hint_fallback": "页面加载时临界点接口没有返回结果；下方面板会自动重试。",
       "saf_advantaged": "SAF 已占优",
       "switch_window": "切换窗口开启",
       "fossil_advantaged": "SAF 仍不经济",
@@ -1155,7 +1156,7 @@
     ],
     "source_dashboard_fallback": "市场快照接口无响应，当前为内置兜底值（{error}）",
     "source_dashboard_live": "市场快照接口（市场读数、来源状态和储备输入）",
-    "source_tipping_fallback": "临界点分析没有返回结果，当前使用内置情景假设",
+    "source_tipping_fallback": "页面加载时临界点分析没有返回结果；下方面板会自动重试，情景输入保留",
     "source_tipping_live": "临界点分析接口（由市场输入推导 SAF 成本信号）",
     "assumed_inputs": {
       "jet": "航油价格",
@@ -1167,7 +1168,7 @@
       "separator": "、"
     },
     "source_tipping_assumed": "临界点分析已返回；{inputs}，需复核后再判断。",
-    "source_airline_fallback": "航司决策分析没有返回结果，当前使用内置情景假设",
+    "source_airline_fallback": "页面加载时航司决策分析没有返回结果；下方面板会自动重试，情景输入保留",
     "source_airline_live": "航司决策分析接口（由市场和储备输入推导动作概率）",
     "source_airline_assumed": "航司决策分析已返回；{inputs}，需复核后再判断。",
     "source_reserve_live": "储备信号（{source}）",
