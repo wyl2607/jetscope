@@ -421,7 +421,7 @@ test('getPriceTrendChartReadModel maps live market history into chart-friendly m
     t,
     new Map([
       [
-        'https://api.example.com/v1/market/history',
+        'https://api.example.com/v1/market/history?window_days=90',
         () =>
           jsonResponse({
             metrics: {
@@ -466,7 +466,7 @@ test('getPriceTrendChartReadModel falls back when market history is unavailable'
     t,
     new Map([
       [
-        'https://api.example.com/v1/market/history',
+        'https://api.example.com/v1/market/history?window_days=90',
         () => jsonResponse({ error: 'down' }, 503)
       ]
     ])

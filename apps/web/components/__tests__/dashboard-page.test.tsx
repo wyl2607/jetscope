@@ -10,6 +10,7 @@ const getSourcesReadModel = vi.fn();
 const getPriceTrendChartReadModel = vi.fn();
 const loadPathwayComparison = vi.fn();
 const loadEuEtsPressure = vi.fn();
+const safTableProps = vi.fn();
 
 vi.mock('@/lib/dashboard-read-model', () => ({
   getDashboardReadModel: () => getDashboardReadModel()
@@ -42,7 +43,14 @@ vi.mock('@/components/price-trends-chart', () => ({
 }));
 
 vi.mock('@/components/saf-pathway-comparison-table', () => ({
-  SafPathwayComparisonTable: () => <div data-testid="pathway-table" />
+  SafPathwayComparisonTable: (props: { projectJetReference?: { value: number | null } }) => {
+    safTableProps(props);
+    return (
+      <div data-testid="pathway-table">
+        {props.projectJetReference?.value == null ? 'missing_reference' : String(props.projectJetReference.value)}
+      </div>
+    );
+  }
 }));
 
 vi.mock('@/components/eu-ets-pressure-panel', () => ({
@@ -136,6 +144,7 @@ function mockSources() {
 
 describe('DashboardPage', () => {
   beforeEach(() => {
+    safTableProps.mockReset();
     getDashboardReadModel.mockReset().mockResolvedValue(mockReadModel());
     getSourcesReadModel.mockReset().mockResolvedValue(mockSources());
     getPriceTrendChartReadModel.mockReset().mockResolvedValue({ metrics: {}, error: null });
@@ -159,6 +168,125 @@ describe('DashboardPage', () => {
         fallback_used: false
       }
     });
+  });
+
+  it('passes the derived EUR/L jet reference to the SAF pathway table when both published inputs exist', async () => {
+    getDashboardReadModel.mockResolvedValue({
+      ...mockReadModel(),
+      market: {
+        ...mockReadModel().market,
+        values: {
+          ...mockReadModel().market.values,
+          jet_eu_proxy_usd_per_l: 0.781,
+          usd_per_eur: 1.0678
+        },
+        source_details: {
+          jet_eu_proxy: {
+            source: 'brent-derived',
+            status: 'estimated',
+            as_of: '2026-12-22T00:00:00Z'
+          },
+          ecb: {
+            source: 'ecb',
+            status: 'live',
+            as_of: '2026-12-23T00:00:00Z'
+          }
+        }
+      }
+    });
+
+    render(await DashboardPage({ locale: 'zh' }));
+
+    const reference = safTableProps.mock.calls[0]?.[0]?.projectJetReference;
+    expect(reference).toBeDefined();
+    expect(reference.value).toBeCloseTo(0.781 / 1.0678, 10);
+    expect(reference.unit).toBe('EUR/L');
+    expect(reference.basis).toBe('derived');
+    expect(reference.asOf).toBe('2026-12-22T00:00:00Z');
+    expect(screen.getByTestId('pathway-table').textContent).not.toBe('missing_reference');
+    expect(screen.queryByText(/航煤参考价缺失/)).toBeNull();
+  });
+
+  it('still reports the jet reference as missing when the EU jet proxy is missing', async () => {
+    getDashboardReadModel.mockResolvedValue({
+      ...mockReadModel(),
+      market: {
+        ...mockReadModel().market,
+        values: {
+          ...mockReadModel().market.values,
+          jet_eu_proxy_usd_per_l: null,
+          usd_per_eur: 1.0678
+        },
+        source_details: {
+          jet_eu_proxy: { source: 'brent-derived', status: 'missing', as_of: '2026-12-22T00:00:00Z' },
+          ecb: { source: 'ecb', status: 'live', as_of: '2026-12-23T00:00:00Z' }
+        }
+      }
+    });
+
+    render(await DashboardPage({ locale: 'zh' }));
+
+    const reference = safTableProps.mock.calls[0]?.[0]?.projectJetReference;
+    expect(reference.value).toBeNull();
+    expect(reference.value).not.toBe(0);
+    expect(reference.reason).toBe(messagesFor('zh').saf_project_economics.missing_reference);
+    expect(screen.getByTestId('pathway-table').textContent).toBe('missing_reference');
+  });
+
+  it('still reports the jet reference as missing when the dated ECB rate is missing', async () => {
+    getDashboardReadModel.mockResolvedValue({
+      ...mockReadModel(),
+      market: {
+        ...mockReadModel().market,
+        values: {
+          ...mockReadModel().market.values,
+          jet_eu_proxy_usd_per_l: 0.781,
+          eu_ets_price_eur_per_t: 82.4,
+          usd_per_eur: null
+        },
+        source_details: {
+          jet_eu_proxy: { source: 'brent-derived', status: 'estimated', as_of: '2026-12-22T00:00:00Z' },
+          ecb: { source: 'ecb', status: 'missing', as_of: '2026-12-23T00:00:00Z' }
+        }
+      }
+    });
+
+    render(await DashboardPage({ locale: 'zh' }));
+
+    const reference = safTableProps.mock.calls[0]?.[0]?.projectJetReference;
+    expect(reference.value).toBeNull();
+    expect(reference.reason).toBe(messagesFor('zh').saf_project_economics.missing_reference);
+    expect(screen.getByTestId('pathway-table').textContent).toBe('missing_reference');
+  });
+
+  it('never fills the jet reference from seeds or defaults when the read model falls back', async () => {
+    getDashboardReadModel.mockResolvedValue({
+      ...mockReadModel(),
+      isFallback: true,
+      error: 'API unavailable',
+      market: {
+        generated_at: '2026-12-23T00:00:00Z',
+        source_status: { overall: 'degraded', is_fallback: true },
+        values: {
+          brent_usd_per_bbl: 80,
+          jet_usd_per_l: 0.7,
+          rotterdam_jet_fuel_usd_per_l: null,
+          jet_eu_proxy_usd_per_l: null,
+          carbon_proxy_usd_per_t: 90,
+          eu_ets_price_eur_per_t: 82.4,
+          usd_per_eur: null
+        }
+      }
+    });
+
+    render(await DashboardPage({ locale: 'zh' }));
+
+    const reference = safTableProps.mock.calls[0]?.[0]?.projectJetReference;
+    expect(reference).toBeDefined();
+    expect(reference.value).toBeNull();
+    expect(reference.value).not.toBe(0);
+    expect(reference.reason).toBe(messagesFor('zh').saf_project_economics.missing_reference);
+    expect(screen.getByTestId('pathway-table').textContent).toBe('missing_reference');
   });
 
   it('renders missing data without any market seed values when the API fallback is active', async () => {

@@ -118,7 +118,7 @@ const COPY_BY_LOCALE = {
       future: '→ 即将到来',
     },
     target: '目标：',
-    yearsUntil: (years: number) => `距下一里程碑还有 ${years} 年`, // figure-contract-lint-ignore: copy template parameter, not a prop
+    yearsUntil: (years: number) => `距该里程碑还有 ${years} 年`, // figure-contract-lint-ignore: copy template parameter, not a prop
     legendPast: '已完成',
     legendCurrent: '当前年份',
     legendFuture: '即将到来',
@@ -134,7 +134,9 @@ const COPY_BY_LOCALE = {
       future: '→ Bevorstehend',
     },
     target: 'Ziel:',
-    yearsUntil: (years: number) => `${years} Jahre bis zum nächsten Meilenstein`, // figure-contract-lint-ignore: copy template parameter, not a prop
+    // figure-contract-lint-ignore: copy template parameter, not a prop
+    yearsUntil: (years: number) =>
+      `Noch ${years} ${years === 1 ? 'Jahr' : 'Jahre'} bis zu diesem Meilenstein`,
     legendPast: 'Abgeschlossen',
     legendCurrent: 'Aktuelles Jahr',
     legendFuture: 'Bevorstehend',
@@ -253,10 +255,10 @@ export function PolicyTimeline({ currentTimestamp = Date.now(), className = '', 
                   </p>
                 )}
 
-                {/* "From now to next milestone" text for future milestones */}
-                {status === 'future' && idx < milestones.length - 1 && (
+                {/* Years from the reference year to this milestone */}
+                {status === 'future' && (
                   <p className="text-xs text-muted mt-2 italic">
-                    {copy.yearsUntil(milestones[idx + 1].year - milestone.year)}
+                    {copy.yearsUntil(milestone.year - currentYear)}
                   </p>
                 )}
               </div>

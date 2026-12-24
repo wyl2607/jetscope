@@ -145,7 +145,7 @@ export function buildPriceTrendChartReadModelFromHistory(history: MarketHistory)
 
 export async function getPriceTrendChartReadModel(): Promise<PriceTrendChartReadModel> {
   try {
-    const history = await fetchJson<MarketHistory>('/market/history');
+    const history = await fetchJson<MarketHistory>('/market/history?window_days=90');
     return buildPriceTrendChartReadModelFromHistory(history);
   } catch (error) {
     return {
