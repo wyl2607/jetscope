@@ -15,6 +15,7 @@ type Props = {
    *  the table renders provenance columns; when omitted it renders as before. */
   sources?: Record<string, PathwaySourceView>;
   projectJetReference?: Figure;
+  assumed?: boolean;
 };
 
 export type PathwayDetailsByKey = Record<
@@ -65,7 +66,7 @@ export function pathwayDetailsFromComparison(response: PathwayComparisonWire): P
   );
 }
 
-export function SafPathwayComparisonTable({ pathways, selectedPathwayKey, pathwayDetails, sources, projectJetReference }: Props) {
+export function SafPathwayComparisonTable({ pathways, selectedPathwayKey, pathwayDetails, sources, projectJetReference, assumed = false }: Props) {
   const economicsCopy = messagesFor('zh').saf_project_economics;
   const [fetchedDetails, setFetchedDetails] = useState<PathwayDetailsByKey>({});
   useEffect(() => {
@@ -119,7 +120,9 @@ export function SafPathwayComparisonTable({ pathways, selectedPathwayKey, pathwa
               const economicsHref = esgSafEconomicsHref(pathway.pathway_key, projectJetReference);
               const rowClass = isSelected ? 'bg-accent-soft ring-1 ring-accent' : '';
               const statusColor =
-                pathway.status === 'competitive'
+                assumed
+                  ? 'text-warning'
+                  : pathway.status === 'competitive'
                   ? 'text-success'
                   : pathway.status === 'inflection'
                     ? 'text-warning'
@@ -149,14 +152,14 @@ export function SafPathwayComparisonTable({ pathways, selectedPathwayKey, pathwa
                   <td className="py-3 pr-4">
                     {details ? maturityLabels[details.maturityLevel] ?? details.maturityLevel : '无数据'}
                   </td>
-                  <td className={`py-3 pr-4 font-medium ${statusColor}`}>{pathway.status}</td>
+                  <td className={`py-3 pr-4 font-medium ${statusColor}`}>{assumed ? '需复核（含假设输入）' : pathway.status}</td>
                   <td className="py-3 pr-4">
                     {pathway.spreadLow.value !== pathway.spreadHigh.value ? (
                       <>
-                        {formatFigure(pathway.spreadLow)} 至 {formatFigure(pathway.spreadHigh)}
+                        {formatFigure(pathway.spreadLow)} 至 {formatFigure(pathway.spreadHigh)}{assumed ? '（假设）' : ''}
                       </>
                     ) : (
-                      formatFigure(pathway.spreadLow)
+                      `${formatFigure(pathway.spreadLow)}${assumed ? '（假设）' : ''}`
                     )}
                   </td>
                   {showSources ? (

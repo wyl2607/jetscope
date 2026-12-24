@@ -8,6 +8,7 @@ type Props = {
   fossilJetUsdPerL: Figure;
   effectiveFossilJetUsdPerL: Figure;
   pathways: PathwayCostRow[];
+  assumed?: boolean;
 };
 
 const pathwayColorMap: Record<string, string> = {
@@ -20,7 +21,8 @@ const pathwayColorMap: Record<string, string> = {
 export function FuelVsSafPriceChart({
   fossilJetUsdPerL,
   effectiveFossilJetUsdPerL,
-  pathways
+  pathways,
+  assumed = false
 }: Props) {
   // Axis scale: only known values. Unknown never becomes 0 (would skew the range).
   const knownValues = [
@@ -117,12 +119,15 @@ export function FuelVsSafPriceChart({
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <p className="text-sm font-medium text-ink">{pathway.display_name}</p>
-                    <p className={`mt-1 text-xs uppercase tracking-[0.18em] ${statusColor}`}>{pathway.status}</p>
+                    <p className={`mt-1 text-xs uppercase tracking-[0.18em] ${assumed ? 'text-warning' : statusColor}`}>
+                      {assumed ? '需复核（含假设输入）' : pathway.status}
+                    </p>
                   </div>
                   <p className="text-sm text-ink">
                     {low != null && low === high
                       ? formatFigure(pathway.netCostLow)
                       : `${formatFigure(pathway.netCostLow)} 至 ${formatFigure(pathway.netCostHigh)}`}
+                    {assumed ? '（假设）' : ''}
                   </p>
                 </div>
                 <div className="mt-3 h-3 overflow-hidden rounded-full bg-line">
@@ -136,7 +141,7 @@ export function FuelVsSafPriceChart({
                 <div className="mt-2 flex items-center justify-between text-xs text-muted">
                   <span>相对有效化石航油价差</span>
                   <span>
-                    {formatFigure(pathway.spreadLow)} 至 {formatFigure(pathway.spreadHigh)}
+                    {formatFigure(pathway.spreadLow)} 至 {formatFigure(pathway.spreadHigh)}{assumed ? '（假设）' : ''}
                   </span>
                 </div>
               </div>

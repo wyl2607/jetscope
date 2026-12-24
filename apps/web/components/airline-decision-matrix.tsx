@@ -6,6 +6,7 @@ type Props = {
   decision: Pick<AirlineDecisionResponse, 'signal' | 'probabilities' | 'saf_premium_pct' | 'saf_premium_basis' | 'saf_reference_period' | 'saf_allowance_coverage_pct' | 'method' | 'fare_pass_through_pct' | 'labor_cost_impact_eur_m' | 'extra_fuel_cost_eur_m' | 'residual_fuel_cost_exposure'> | null;
   reserveWeeks: Figure;
   pathwayKey: string;
+  assumed?: boolean;
 };
 
 const DECISION_COPY: Record<
@@ -38,7 +39,7 @@ function probabilityLabel(value: number): string { // figure-contract-lint-ignor
   return `${Math.round(value * 100)}%`;
 }
 
-export function AirlineDecisionMatrix({ decision, reserveWeeks, pathwayKey }: Props) {
+export function AirlineDecisionMatrix({ decision, reserveWeeks, pathwayKey, assumed = false }: Props) {
   if (!decision) {
     return (
       <section className="min-w-0 rounded-2xl border border-line bg-surface/90 p-4 sm:p-5">
@@ -81,12 +82,13 @@ export function AirlineDecisionMatrix({ decision, reserveWeeks, pathwayKey }: Pr
               {decision.saf_allowance_coverage_pct != null && decision.saf_allowance_coverage_pct > 0
                 ? `，已计 EU ETS SAF 配额补贴 ${Math.round(decision.saf_allowance_coverage_pct)}%`
                 : ''}
-              {'）· 概率为启发式情景，不是观测'}
+              {'）'}{!assumed && '· 概率为启发式情景，不是观测'}
             </p>
           )}
+          {assumed && <p className="mt-2 text-sm text-warning">概率基于假设输入计算</p>}
         </div>
-        <span className="rounded-full border border-accent bg-accent-soft px-3 py-1 text-xs uppercase tracking-[0.18em] text-accent">
-          {getAirlineDecisionSignalLabel(decision.signal)}
+        <span className={`rounded-full border px-3 py-1 text-xs uppercase tracking-[0.18em] ${assumed ? 'border-warning bg-warning-soft text-warning' : 'border-accent bg-accent-soft text-accent'}`}>
+          {assumed ? '需复核（含假设输入）' : getAirlineDecisionSignalLabel(decision.signal)}
         </span>
       </div>
 

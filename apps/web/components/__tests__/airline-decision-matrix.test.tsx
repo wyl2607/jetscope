@@ -75,4 +75,38 @@ describe('AirlineDecisionMatrix', () => {
       )
     ).toBeInTheDocument();
   });
+
+  it('marks the decision badge and probabilities as assumed when inputs are assumed', () => {
+    render(
+      <AirlineDecisionMatrix
+        decision={{
+          signal: 'cut_capacity',
+          probabilities: { raise_fares: 0.2, cut_capacity: 0.3, buy_spot_saf: 0.1, sign_long_term_offtake: 0.25, ground_routes: 0.15 },
+          saf_premium_pct: 18.2,
+          saf_premium_basis: 'market_reference',
+          saf_reference_period: '2025'
+        }}
+        reserveWeeks={assumed({ value: 3, unit: 'weeks', sourceId: 'test', method: 'fixture' })}
+        pathwayKey="hefa"
+        assumed
+      />
+    );
+    expect(screen.getByText('需复核（含假设输入）')).toBeInTheDocument();
+    expect(screen.getByText(/概率基于假设输入计算/)).toBeInTheDocument();
+  });
+  it('marks probabilities without premium metadata when the decision is assumed', () => {
+    render(
+      <AirlineDecisionMatrix
+        decision={{
+          signal: 'cut_capacity',
+          probabilities: { raise_fares: 0.2, cut_capacity: 0.3, buy_spot_saf: 0.1, sign_long_term_offtake: 0.25, ground_routes: 0.15 },
+        }}
+        reserveWeeks={assumed({ value: 3, unit: 'weeks', sourceId: 'test', method: 'fixture' })}
+        pathwayKey="hefa"
+        assumed
+      />
+    );
+    expect(screen.getByText('需复核（含假设输入）')).toBeInTheDocument();
+    expect(screen.getByText(/概率基于假设输入计算/)).toBeInTheDocument();
+  });
 });

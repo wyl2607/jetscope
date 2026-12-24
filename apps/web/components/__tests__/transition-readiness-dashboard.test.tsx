@@ -37,6 +37,7 @@ function stubReadinessFetches() {
 }
 
 const baseProps = {
+  assumedInputs: [] as const,
   initialTippingPoint: {
     generated_at: null,
     signal: 'fossil_still_advantaged',
@@ -71,6 +72,7 @@ describe('TransitionReadinessDashboard', () => {
   it('renders without crashing', () => {
     const { container } = render(
       <TransitionReadinessDashboard
+        assumedInputs={[]}
         initialTippingPoint={{
           generated_at: new Date().toISOString(),
           signal: 'inflection',
@@ -182,6 +184,7 @@ describe('TransitionReadinessDashboard', () => {
 
     render(
       <TransitionReadinessDashboard
+        assumedInputs={[]}
         initialTippingPoint={{
           generated_at: null,
           signal: 'fossil_still_advantaged',

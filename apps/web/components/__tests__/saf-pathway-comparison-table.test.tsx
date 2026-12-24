@@ -69,6 +69,16 @@ describe('SafPathwayComparisonTable', () => {
     expect(container.firstChild).not.toBeNull();
   });
 
+  it('suppresses pathway verdicts and marks spreads when inputs are assumed', () => {
+    render(<SafPathwayComparisonTable selectedPathwayKey="hefa" pathways={[{ ...hefaFixture, status: 'competitive' }]} assumed />);
+
+    expect(screen.getByText('需复核（含假设输入）')).toBeInTheDocument();
+    const row = screen.getByRole('link', { name: /HEFA · 项目经济性/ }).closest('tr')!;
+    expect(row.querySelectorAll('td')[4]).toHaveTextContent('需复核（含假设输入）');
+    expect(row.querySelectorAll('td')[5]).toHaveTextContent('10.0% 至 20.0%（假设）');
+    expect(screen.queryByText('competitive')).toBeNull();
+  });
+
   it('links each SAF row to its external preset and labels the estimated reference with sources', () => {
     const reference = esgSafJetReference({
       generated_at: '2026-10-02T00:00:00Z',

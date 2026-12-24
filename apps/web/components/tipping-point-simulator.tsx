@@ -9,13 +9,15 @@ type Props = {
   tippingPoint: TippingPointReadModel | null;
   decision: DecisionReadModel | null;
   reserveWeeks: Figure;
+  assumed?: boolean;
+  decisionAssumed?: boolean;
 };
 
 function probabilityLabel(value: number): string { // figure-contract-lint-ignore: internal formatter parameter, not a prop
   return `${Math.round(value * 100)}%`;
 }
 
-export function TippingPointSimulator({ tippingPoint, decision, reserveWeeks }: Props) {
+export function TippingPointSimulator({ tippingPoint, decision, reserveWeeks, assumed = false, decisionAssumed = assumed }: Props) {
   const rows = [
     { key: 'raise_fares', label: '提高票价', value: decision?.probabilities?.raise_fares ?? 0 },
     { key: 'cut_capacity', label: '削减运力', value: decision?.probabilities?.cut_capacity ?? 0 },
@@ -31,22 +33,22 @@ export function TippingPointSimulator({ tippingPoint, decision, reserveWeeks }: 
         {
           key: 'net_saf_low',
           label: `${leadPathway.display_name} 低位`,
-          display: formatFigure(leadPathway.netCostLow)
+          display: `${formatFigure(leadPathway.netCostLow)}${assumed ? '（假设）' : ''}`
         },
         {
           key: 'net_saf_high',
           label: `${leadPathway.display_name} 高位`,
-          display: formatFigure(leadPathway.netCostHigh)
+          display: `${formatFigure(leadPathway.netCostHigh)}${assumed ? '（假设）' : ''}`
         },
         {
           key: 'spread_band',
           label: '价差区间',
-          display: `${formatFigure(leadPathway.spreadLow)} 至 ${formatFigure(leadPathway.spreadHigh)}`
+          display: `${formatFigure(leadPathway.spreadLow)} 至 ${formatFigure(leadPathway.spreadHigh)}${assumed ? '（假设）' : ''}`
         },
         {
           key: 'status',
           label: '状态',
-          display: getPathwayStatusLabel(leadPathway.status ?? '')
+          display: assumed ? '需复核（含假设输入）' : getPathwayStatusLabel(leadPathway.status ?? '')
         }
       ]
     : [];
@@ -87,6 +89,7 @@ export function TippingPointSimulator({ tippingPoint, decision, reserveWeeks }: 
 
       <div>
         <h4 className="mb-2 text-sm font-medium text-ink uppercase tracking-wider">航司响应概率</h4>
+        {decisionAssumed && <p className="mb-2 text-sm text-warning">概率基于假设输入计算</p>}
         <div className="grid grid-cols-2 gap-3">
           {rows.map((row) => (
             <div key={row.key} className="rounded-lg border border-line-strong bg-surface p-3">

@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { startTransition, useEffect, useMemo, useState } from 'react';
+import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import { INDUSTRY_AIRLINES } from '@core/industry/airlines';
 import { INDUSTRY_COUNTRIES } from '@core/industry/countries';
 import { POLICY_MILESTONES } from '@core/industry/policyTimeline';
@@ -21,51 +21,50 @@ import { toTippingPointReadModel, type AirlineDecisionResponse, type ReserveSign
 
 const READINESS_SOURCE_ID = 'saf-tipping-model';
 
+export type ReadinessAssumedInput = 'jet' | 'carbon' | 'reserve' | 'subsidy';
+
 function fossilJetFigure(
   value: number, // figure-contract-lint-ignore: constructor input, not a display prop
-  asOf: string | null
+  isAssumed = false,
+  assumedLabel = '航油价格'
 ): Figure {
-  if (asOf) {
-    return observed({
+  if (!isAssumed) {
+    return derivedFigure({
       value,
       unit: 'USD/L',
       sourceId: READINESS_SOURCE_ID,
-      asOf,
-      precision: 2
+      asOf: null,
+      precision: 3,
+      method: 'published fossil jet input used by the transition-readiness model'
     });
   }
   return assumed({
     value,
     unit: 'USD/L',
     sourceId: READINESS_SOURCE_ID,
-    precision: 2,
-    method: 'transition-readiness fossil-jet input without source timestamp'
+    precision: 3,
+    method: `航油价格采用假设输入：${assumedLabel}`
   });
 }
 
 function effectiveFossilJetFigure(
   value: number, // figure-contract-lint-ignore: constructor input, not a display prop
-  asOf: string | null
+  isAssumed = false,
+  assumedLabel = '航油价格、碳价或补贴'
 ): Figure {
-  return derivedFigure({
-    value,
-    unit: 'USD/L',
-    sourceId: READINESS_SOURCE_ID,
-    asOf,
-    precision: 2,
-    method:
-      'effective fossil jet = spot fossil jet + carbon price pressure at selected blend rate, minus subsidy (tipping-point model)'
-  });
+  const options = { value, unit: 'USD/L', sourceId: READINESS_SOURCE_ID, precision: 2 };
+  return isAssumed
+    ? assumed({ ...options, method: `有效化石航油成本采用假设输入：${assumedLabel}` })
+    : derivedFigure({ ...options, asOf: null, method: 'effective fossil jet = spot fossil jet + carbon price pressure at selected blend rate, minus subsidy (tipping-point model)' });
 }
 
-function pathwayCostRows(tippingPoint: TippingPointResponse) {
-  const asOf = tippingPoint.generated_at ?? null;
-  const opts = asOf
-    ? ({ asOf, basis: 'observed' as const })
+function pathwayCostRows(tippingPoint: TippingPointResponse, isAssumed: boolean, assumedLabel = '航油价格、碳价或补贴') {
+  const opts = isAssumed
+    ? ({ asOf: null, basis: 'assumption' as const, method: `采用假设输入计算：${assumedLabel}` })
     : ({
         asOf: null,
-        basis: 'assumption' as const,
-        method: 'transition-readiness pathway cost without source timestamp'
+        basis: 'observed' as const,
+        method: 'EASA 2025 production-cost estimate, minus support (not a market print)'
       });
   return tippingPoint.pathways.map((row) => toPathwayCostRow(row, opts));
 }
@@ -83,6 +82,9 @@ type Props = {
   initialReserve: ReserveSignal | null;
   policyTargets: PolicyTarget[];
   projectJetReference: Figure;
+  assumedInputs: ReadonlyArray<ReadinessAssumedInput>;
+  initialTippingPlaceholder?: boolean;
+  initialDecisionPlaceholder?: boolean;
 };
 
 type PathwayComparisonResponse = Parameters<typeof pathwayDetailsFromComparison>[0];
@@ -142,15 +144,17 @@ function progressTone(progress: number): 'teal' | 'amber' | 'red' | 'blue' { // 
   return 'red';
 }
 
-function signalSummary(tippingPoint: TippingPointResponse): { label: string; sub: string; tone: TippingPointSignalTone } {
+function signalSummary(tippingPoint: TippingPointResponse, hasAssumption: boolean): { label: string; sub: string; tone: TippingPointSignalTone } {
   const bestPathway = [...tippingPoint.pathways].sort((left, right) => left.spread_low_pct - right.spread_low_pct)[0];
   const signalMeta = getTippingPointSignalMeta(tippingPoint.signal, 'zh');
   return {
-    label: signalMeta.label,
-    sub: bestPathway
-      ? `${bestPathway.display_name} 当前最接近临界点`
-      : '路径数据暂不可用',
-    tone: signalMeta.tone
+    label: hasAssumption ? '需复核（含假设输入）' : signalMeta.label,
+    sub: hasAssumption
+      ? '当前结果含假设输入，需复核后再作路径判断'
+      : bestPathway
+        ? `${bestPathway.display_name} 当前最接近临界点`
+        : '路径数据暂不可用',
+    tone: hasAssumption ? 'amber' : signalMeta.tone
   };
 }
 
@@ -170,13 +174,16 @@ export function TransitionReadinessDashboard({
   initialDecision,
   initialReserve,
   policyTargets,
-  projectJetReference
+  projectJetReference,
+  assumedInputs: initialAssumedInputs,
+  initialTippingPlaceholder = false,
+  initialDecisionPlaceholder = false
 }: Props) {
   const [fossilJet, setFossilJet] = useState(initialTippingPoint.inputs.fossil_jet_usd_per_l);
   const [carbon, setCarbon] = useState(initialTippingPoint.inputs.carbon_price_eur_per_t);
   const [subsidy, setSubsidy] = useState(initialTippingPoint.inputs.subsidy_usd_per_l);
-  const initialReserveWeeks = initialReserve?.coverage_weeks ?? 3;
-  const reserveSeedFigure: Figure = initialReserve
+  const initialReserveWeeks = initialDecision.inputs.reserve_weeks;
+  const reserveSeedFigure: Figure = initialReserve && !initialAssumedInputs.includes('reserve')
     ? initialReserve.source_type === 'official'
       ? observed({
           value: initialReserve.coverage_weeks,
@@ -202,46 +209,68 @@ export function TransitionReadinessDashboard({
             method: `reserve coverage from ${initialReserve.source_name} (${initialReserve.source_type})`
           })
     : assumed({
-        value: 3,
+        value: initialReserveWeeks,
         unit: 'weeks',
         sourceId: 'eu-reserve',
         precision: 1,
         method: '实时储备数据不可用；3.0w 仅为可编辑情景假设'
       });
   const [reserveWeeks, setReserveWeeks] = useState(initialReserveWeeks);
+  const [selectedPathwayKey, setSelectedPathwayKey] = useState(initialDecision.inputs.pathway_key);
+  const [displayed, setDisplayed] = useState({
+    tippingPoint: initialTippingPoint,
+    decision: initialDecision,
+    pathwayDetails: {} as PathwayDetailsByKey,
+    assumedInputs: initialAssumedInputs,
+    tippingPlaceholder: initialTippingPlaceholder,
+    decisionPlaceholder: initialDecisionPlaceholder
+  });
+  const { tippingPoint, decision, pathwayDetails } = displayed;
+  const resultReserveWeeks = decision.inputs.reserve_weeks;
   const reserveFigure: Figure =
-    reserveSeedFigure.value != null && Math.abs(reserveSeedFigure.value - reserveWeeks) < 1e-9
+    !displayed.assumedInputs.includes('reserve') && reserveSeedFigure.value != null && Math.abs(reserveSeedFigure.value - resultReserveWeeks) < 1e-9
       ? reserveSeedFigure
       : assumed({
-          value: reserveWeeks,
+          value: resultReserveWeeks,
           unit: 'weeks',
           sourceId: reserveSeedFigure.sourceId,
           precision: 1,
           method: 'transition-readiness reserve-weeks control (user-adjusted scenario input)'
         });
-  const [selectedPathwayKey, setSelectedPathwayKey] = useState(initialDecision.inputs.pathway_key);
-  const [tippingPoint, setTippingPoint] = useState(initialTippingPoint);
-  const [decision, setDecision] = useState(initialDecision);
-  const [pathwayDetails, setPathwayDetails] = useState<PathwayDetailsByKey>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const requestId = useRef(0);
+  const initialValues = useMemo(
+    () => ({ jet: fossilJet, carbon, subsidy, reserve: initialReserveWeeks }),
+    []
+  );
+
+  const currentAssumedInputs = useMemo<ReadonlyArray<ReadinessAssumedInput>>(() => {
+    const next = new Set<ReadinessAssumedInput>(initialAssumedInputs);
+    if (Math.abs(fossilJet - initialValues.jet) > 1e-9) next.add('jet'); else if (!initialAssumedInputs.includes('jet')) next.delete('jet');
+    if (Math.abs(carbon - initialValues.carbon) > 1e-9) next.add('carbon'); else if (!initialAssumedInputs.includes('carbon')) next.delete('carbon');
+    if (Math.abs(subsidy - initialValues.subsidy) > 1e-9) next.add('subsidy'); else next.delete('subsidy');
+    if (Math.abs(reserveWeeks - initialValues.reserve) > 1e-9) next.add('reserve'); else if (!initialAssumedInputs.includes('reserve')) next.delete('reserve');
+    return [...next];
+  }, [carbon, fossilJet, initialAssumedInputs, initialValues, reserveWeeks, subsidy]);
 
   useEffect(() => {
     const controller = new AbortController();
     const query = new URLSearchParams({
-      fossil_jet_usd_per_l: fossilJet.toFixed(2),
-      carbon_price_eur_per_t: carbon.toFixed(0),
+      fossil_jet_usd_per_l: fossilJet.toFixed(4),
+      carbon_price_eur_per_t: carbon.toFixed(2),
       subsidy_usd_per_l: subsidy.toFixed(2),
       blend_rate_pct: initialTippingPoint.inputs.blend_rate_pct.toFixed(0)
     });
     const decisionQuery = new URLSearchParams({
-      fossil_jet_usd_per_l: fossilJet.toFixed(2),
+      fossil_jet_usd_per_l: fossilJet.toFixed(4),
       reserve_weeks: reserveWeeks.toFixed(2),
-      carbon_price_eur_per_t: carbon.toFixed(0),
+      carbon_price_eur_per_t: carbon.toFixed(2),
       pathway_key: selectedPathwayKey
     });
 
     async function load() {
+      const thisRequest = ++requestId.current;
       setLoading(true);
       setError(null);
       try {
@@ -253,10 +282,16 @@ export function TransitionReadinessDashboard({
             controller.signal
           ).catch(() => ({ rows: [] }))
         ]);
+        if (thisRequest !== requestId.current) return;
         startTransition(() => {
-          setTippingPoint(nextTippingPoint);
-          setDecision(nextDecision);
-          setPathwayDetails(pathwayDetailsFromComparison(nextPathwayComparison));
+          setDisplayed({
+            tippingPoint: nextTippingPoint,
+            decision: nextDecision,
+            pathwayDetails: pathwayDetailsFromComparison(nextPathwayComparison),
+            assumedInputs: currentAssumedInputs,
+            tippingPlaceholder: false,
+            decisionPlaceholder: false
+          });
         });
       } catch (nextError) {
         if (!controller.signal.aborted) {
@@ -271,9 +306,12 @@ export function TransitionReadinessDashboard({
 
     load();
     return () => controller.abort();
-  }, [carbon, fossilJet, initialTippingPoint.inputs.blend_rate_pct, reserveWeeks, selectedPathwayKey, subsidy]);
+  }, [carbon, currentAssumedInputs, fossilJet, initialTippingPoint.inputs.blend_rate_pct, reserveWeeks, selectedPathwayKey, subsidy]);
 
   const derived = useMemo(() => {
+    const tippingAssumed = displayed.tippingPlaceholder || displayed.assumedInputs.some((input) => input === 'jet' || input === 'carbon' || input === 'subsidy');
+    const inputNames = { jet: '航油价格', carbon: '碳价', subsidy: '补贴', reserve: '储备周数' };
+    const tippingAssumedLabel = displayed.assumedInputs.filter((input) => input !== 'reserve').map((input) => inputNames[input]).join('、') || '接口没有返回结果的占位值';
     const bestPathway = [...tippingPoint.pathways].sort((left, right) => left.spread_low_pct - right.spread_low_pct)[0];
     const countryProgressAverage =
       (INDUSTRY_COUNTRIES.reduce((sum, country) => sum + country.currentPct / country.target2030Pct, 0) /
@@ -282,13 +320,18 @@ export function TransitionReadinessDashboard({
     const rankedAirlines = [...INDUSTRY_AIRLINES].sort((left, right) => right.currentPct - left.currentPct);
     return {
       bestPathway,
-      signal: signalSummary(tippingPoint),
+      signal: signalSummary(tippingPoint, tippingAssumed),
+      tippingAssumed,
+      tippingAssumedLabel,
+      decisionAssumed: displayed.decisionPlaceholder || displayed.assumedInputs.some((input) => input === 'jet' || input === 'carbon' || input === 'subsidy' || input === 'reserve'),
       countryProgressAverage,
       rankedAirlines,
       policyTargetsByYear: new Map(policyTargets.map((target) => [target.year, target]))
     };
-  }, [policyTargets, tippingPoint]);
-  const reserveSeverity = getReserveSeverity(reserveWeeks);
+  }, [displayed, policyTargets, tippingPoint]);
+  const reserveSeverity = getReserveSeverity(resultReserveWeeks);
+  const costRows = pathwayCostRows(tippingPoint, derived.tippingAssumed, derived.tippingAssumedLabel);
+  const tippingReadModel = { ...toTippingPointReadModel(tippingPoint)!, pathways: costRows };
 
   return (
     <div className="min-w-0 space-y-8">
@@ -302,7 +345,7 @@ export function TransitionReadinessDashboard({
         </div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
           <SliderCard
-            label="化石航油价格"
+            label={`化石航油价格${currentAssumedInputs.includes('jet') ? '（假设）' : ''}`}
             value={`$${fossilJet.toFixed(2)}/L`}
             min={0.6}
             max={3.0}
@@ -311,7 +354,7 @@ export function TransitionReadinessDashboard({
             onChange={setFossilJet}
           />
           <SliderCard
-            label="碳价"
+            label={`碳价${currentAssumedInputs.includes('carbon') ? '（假设）' : ''}`}
             value={`€${carbon.toFixed(0)}/t`}
             min={0}
             max={250}
@@ -320,7 +363,7 @@ export function TransitionReadinessDashboard({
             onChange={setCarbon}
           />
           <SliderCard
-            label={reserveSeedFigure.basis === 'assumption' ? '储备周数（假设）' : '储备周数'}
+            label={currentAssumedInputs.includes('reserve') ? '储备周数（假设）' : '储备周数'}
             value={`${reserveWeeks.toFixed(1)}w`}
             min={1}
             max={8}
@@ -329,7 +372,7 @@ export function TransitionReadinessDashboard({
             onChange={setReserveWeeks}
           />
           <SliderCard
-            label="补贴"
+            label={`补贴${currentAssumedInputs.includes('subsidy') ? '（假设）' : ''}`}
             value={`$${subsidy.toFixed(2)}/L`}
             min={0}
             max={0.6}
@@ -352,13 +395,13 @@ export function TransitionReadinessDashboard({
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <SignalCard
           label="化石航油"
-          value={`$${tippingPoint.inputs.fossil_jet_usd_per_l.toFixed(2)}/L`}
+          value={`$${tippingPoint.inputs.fossil_jet_usd_per_l.toFixed(2)}/L${displayed.assumedInputs.includes('jet') ? '（假设）' : ''}`}
           sub="标准拐点输入"
           tone="amber"
         />
         <SignalCard
           label="有效化石航油成本"
-          value={`$${tippingPoint.effective_fossil_jet_usd_per_l.toFixed(2)}/L`}
+          value={`$${tippingPoint.effective_fossil_jet_usd_per_l.toFixed(2)}/L${derived.tippingAssumed ? '（假设）' : ''}`}
           sub="现货价格叠加碳成本压力"
           tone="blue"
         />
@@ -367,7 +410,7 @@ export function TransitionReadinessDashboard({
           value={derived.bestPathway?.display_name ?? '无数据'}
           sub={
             derived.bestPathway
-              ? `价差 ${derived.bestPathway.spread_low_pct.toFixed(1)}% 至 ${derived.bestPathway.spread_high_pct.toFixed(1)}%`
+              ? `${derived.tippingAssumed ? '基于假设计算 · ' : ''}价差 ${derived.bestPathway.spread_low_pct.toFixed(1)}% 至 ${derived.bestPathway.spread_high_pct.toFixed(1)}%${derived.tippingAssumed ? '（假设）' : ''}`
               : '等待路径数据'
           }
           tone="purple"
@@ -376,13 +419,13 @@ export function TransitionReadinessDashboard({
           label="转型信号"
           value={derived.signal.label}
           sub={derived.signal.sub}
-          tone={derived.signal.tone}
+          tone={derived.tippingAssumed ? 'amber' : derived.signal.tone}
         />
       </div>
 
       {error ? (
         <div className="rounded-2xl border border-warning bg-warning-soft px-4 py-3 text-sm text-warning">
-          实时情景引擎暂不可用，模拟器正在显示可编辑的基准输入。
+          实时情景引擎暂不可用，保留上次结果及其假设标记。
         </div>
       ) : null}
 
@@ -390,35 +433,42 @@ export function TransitionReadinessDashboard({
         <FuelVsSafPriceChart
           fossilJetUsdPerL={fossilJetFigure(
             tippingPoint.inputs.fossil_jet_usd_per_l,
-            tippingPoint.generated_at
+            displayed.assumedInputs.includes('jet'),
+            derived.tippingAssumedLabel
           )}
           effectiveFossilJetUsdPerL={effectiveFossilJetFigure(
             tippingPoint.effective_fossil_jet_usd_per_l,
-            tippingPoint.generated_at
+            derived.tippingAssumed,
+            derived.tippingAssumedLabel
           )}
-          pathways={pathwayCostRows(tippingPoint)}
+          pathways={costRows}
+          assumed={derived.tippingAssumed}
         />
         <TippingPointSimulator
-          tippingPoint={toTippingPointReadModel(tippingPoint)}
+          tippingPoint={tippingReadModel}
           decision={{
             signal: decision.signal,
             probabilities: decision.probabilities
           }}
           reserveWeeks={reserveFigure}
+          assumed={derived.tippingAssumed}
+          decisionAssumed={derived.decisionAssumed}
         />
       </div>
 
       <div className="grid min-w-0 gap-6 xl:grid-cols-[1.05fr_0.95fr]">
         <SafPathwayComparisonTable
-          pathways={pathwayCostRows(tippingPoint)}
-          selectedPathwayKey={selectedPathwayKey}
+          pathways={costRows}
+          selectedPathwayKey={decision.inputs.pathway_key}
           pathwayDetails={pathwayDetails}
           projectJetReference={projectJetReference}
+          assumed={derived.tippingAssumed}
         />
         <AirlineDecisionMatrix
           decision={decision}
           reserveWeeks={reserveFigure}
-          pathwayKey={selectedPathwayKey}
+          pathwayKey={decision.inputs.pathway_key}
+          assumed={derived.decisionAssumed}
         />
       </div>
 
@@ -553,7 +603,7 @@ export function TransitionReadinessDashboard({
               value={derived.bestPathway?.display_name ?? '无数据'}
               hint={
                 derived.bestPathway
-                  ? `当前价差 ${derived.bestPathway.spread_low_pct.toFixed(1)}% 至 ${derived.bestPathway.spread_high_pct.toFixed(1)}%`
+                  ? `${derived.tippingAssumed ? '基于假设计算 · ' : ''}当前价差 ${derived.bestPathway.spread_low_pct.toFixed(1)}% 至 ${derived.bestPathway.spread_high_pct.toFixed(1)}%${derived.tippingAssumed ? '（假设）' : ''}`
                   : '等待路径响应'
               }
               tone={derived.signal.tone}
@@ -561,7 +611,7 @@ export function TransitionReadinessDashboard({
             <InsightRow
               label="当前储备信号"
               value={reserveSeverity.level}
-              hint={`${reserveWeeks.toFixed(1)} 周估算覆盖`}
+              hint={`${resultReserveWeeks.toFixed(1)} 周估算覆盖${displayed.assumedInputs.includes('reserve') ? '（假设）' : ''}`}
               tone={reserveSeverity.tone}
             />
             <InsightRow
@@ -575,8 +625,10 @@ export function TransitionReadinessDashboard({
       </div>
 
       <ScenarioCostStackChart
-        tippingPoint={toTippingPointReadModel(tippingPoint)}
-        selectedPathwayKey={selectedPathwayKey}
+        tippingPoint={tippingReadModel}
+        selectedPathwayKey={decision.inputs.pathway_key}
+        assumed={derived.tippingAssumed}
+        jetAssumed={displayed.assumedInputs.includes('jet')}
       />
     </div>
   );
@@ -612,6 +664,7 @@ function SliderCard({
         max={max}
         step={step}
         value={current}
+        aria-label={label}
         onChange={(event) => onChange(Number(event.target.value))}
       />
     </label>

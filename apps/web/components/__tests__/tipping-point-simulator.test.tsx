@@ -59,4 +59,25 @@ describe('TippingPointSimulator', () => {
 
     expect(container.firstChild).not.toBeNull();
   });
+
+  it('marks the status and spread as requiring review for assumed inputs', () => {
+    const { container } = render(
+      <TippingPointSimulator
+        tippingPoint={{
+          generatedAt: null,
+          effectiveFossilJetUsdPerL: 1.47,
+          signal: 'premium',
+          inputs: { fossilJetUsdPerL: 0.781, carbonPriceEurPerT: 95, subsidyUsdPerL: 0, blendRatePct: 6 },
+          pathways: [toPathwayCostRow({ pathway_key: 'hefa', display_name: 'HEFA', net_cost_low_usd_per_l: 1.8, net_cost_high_usd_per_l: 2.2, spread_low_pct: 42, spread_high_pct: 42, status: 'premium' }, { asOf: null, basis: 'assumption', method: 'fixture' })]
+        }}
+        decision={{ signal: 'premium', probabilities: { raise_fares: 0.2, cut_capacity: 0.3, buy_spot_saf: 0.1, sign_long_term_offtake: 0.25, ground_routes: 0.15 } }}
+        reserveWeeks={assumed({ value: 3, unit: 'weeks', sourceId: 'test', method: 'fixture' })}
+        assumed
+      />
+    );
+    expect(container.textContent).toContain('需复核（含假设输入）');
+    expect(container.querySelector('tbody tr:first-child td:last-child')?.textContent).toBe('1.80 USD/L（假设）');
+    expect(container.textContent).toContain('概率基于假设输入计算');
+    expect(container.textContent).not.toContain('premium');
+  });
 });

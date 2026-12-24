@@ -10,7 +10,8 @@ import { esgSafJetReference } from '@/lib/esg-saf-economics';
 import { derived, type Figure } from '@/lib/figure';
 import { messagesFor, type Locale, type ScenariosMessages } from '@/lib/i18n';
 import { NAV_ENTRIES } from '@/lib/navigation';
-import type { AirlineDecisionResponse, TippingPointResponse } from '@/lib/product-read-model';
+import { fetchJson, type AirlineDecisionResponse, type TippingPointResponse } from '@/lib/product-read-model';
+import type { ReadinessAssumedInput } from '@/components/transition-readiness-dashboard';
 import type { Route } from 'next';
 import Link from 'next/link';
 
@@ -181,6 +182,46 @@ function defaultAirlineDecisionResponse(): AirlineDecisionResponse {
   };
 }
 
+const DEFAULT_JET = 1.3;
+const DEFAULT_CARBON = 95;
+const DEFAULT_RESERVE = 3;
+
+async function initialWorkspaceAnalysis(readModel: Awaited<ReturnType<typeof getDashboardReadModel>>) {
+  const jet = readModel.isFallback ? DEFAULT_JET : readModel.analysisInputs.fossilJetUsdPerL ?? DEFAULT_JET;
+  const carbon = readModel.isFallback ? DEFAULT_CARBON : readModel.analysisInputs.carbonPriceEurPerT ?? DEFAULT_CARBON;
+  const reserve = readModel.isFallback ? DEFAULT_RESERVE : readModel.analysisInputs.reserveWeeks ?? DEFAULT_RESERVE;
+  const assumedInputs: ReadinessAssumedInput[] = [];
+  if (readModel.isFallback || readModel.analysisInputs.fossilJetUsdPerL == null) assumedInputs.push('jet');
+  if (readModel.isFallback || readModel.analysisInputs.carbonPriceEurPerT == null) assumedInputs.push('carbon');
+  if (readModel.isFallback || readModel.analysisInputs.reserveWeeks == null) assumedInputs.push('reserve');
+  const tippingInputs = { fossil_jet_usd_per_l: jet, carbon_price_eur_per_t: carbon, subsidy_usd_per_l: 0, blend_rate_pct: 6 };
+  const decisionInputs = { fossil_jet_usd_per_l: jet, carbon_price_eur_per_t: carbon, reserve_weeks: reserve, pathway_key: 'hefa' };
+  const tippingQuery = new URLSearchParams({
+    fossil_jet_usd_per_l: jet.toFixed(4), carbon_price_eur_per_t: carbon.toFixed(2),
+    subsidy_usd_per_l: '0', blend_rate_pct: '6', saf_allowance: 'none'
+  });
+  const decisionQuery = new URLSearchParams({
+    fossil_jet_usd_per_l: jet.toFixed(4), carbon_price_eur_per_t: carbon.toFixed(2),
+    reserve_weeks: reserve.toFixed(2), pathway_key: 'hefa', saf_allowance: 'none'
+  });
+  const [tippingPoint, airlineDecision] = readModel.isFallback ? [null, null] : await Promise.all([
+    readModel.tippingPoint ?? fetchJson<TippingPointResponse>(`/analysis/tipping-point?${tippingQuery}`).catch(() => null),
+    readModel.airlineDecision ?? fetchJson<AirlineDecisionResponse>(`/analysis/airline-decision?${decisionQuery}`).catch(() => null)
+  ]);
+  return {
+    tippingPoint: tippingPoint ?? { ...defaultTippingPointResponse(), inputs: tippingInputs },
+    airlineDecision: airlineDecision ?? { ...defaultAirlineDecisionResponse(), inputs: decisionInputs },
+    assumedInputs,
+    tippingPlaceholder: tippingPoint == null,
+    decisionPlaceholder: airlineDecision == null
+  };
+}
+
+function assumptionDescription(copy: ScenariosMessages, inputs: ReadonlyArray<ReadinessAssumedInput>, tipping: TippingPointResponse, decision: AirlineDecisionResponse) {
+  const values = { jet: `${tipping.inputs.fossil_jet_usd_per_l} USD/L`, carbon: `${tipping.inputs.carbon_price_eur_per_t} EUR/t`, reserve: `${decision.inputs.reserve_weeks} ${copy.assumed_inputs.weeks}`, subsidy: `${tipping.inputs.subsidy_usd_per_l} USD/L` };
+  return inputs.map((input) => fill(copy.assumed_inputs.item, { input: copy.assumed_inputs[input], value: values[input] })).join(copy.assumed_inputs.separator);
+}
+
 async function getPolicyTargets(
   methods: ScenariosMessages['policy_target_methods']
 ): Promise<PolicyTarget[]> {
@@ -240,7 +281,8 @@ function WorkspaceSignals({
   tippingPoint,
   airlineDecision,
   usingDefaultTippingPoint,
-  usingDefaultDecision
+  usingDefaultDecision,
+  assumedInputs
 }: {
   copy: ScenariosMessages;
   readModel: Awaited<ReturnType<typeof getDashboardReadModel>>;
@@ -248,12 +290,17 @@ function WorkspaceSignals({
   airlineDecision: AirlineDecisionResponse;
   usingDefaultTippingPoint: boolean;
   usingDefaultDecision: boolean;
+  assumedInputs: ReadonlyArray<ReadinessAssumedInput>;
 }) {
-  const reserve = readModel.reserve;
-  const tippingSignal = usingDefaultTippingPoint
-    ? { label: copy.transition_signal.needs_review, tone: 'text-warning' }
+  const reserve = assumedInputs.includes('reserve') ? null : readModel.reserve;
+  const tippingAssumed = assumedInputs.some((input) => input === 'jet' || input === 'carbon');
+  const decisionAssumed = assumedInputs.length > 0;
+  const tippingInputsAllAssumed = assumedInputs.includes('jet') && assumedInputs.includes('carbon');
+  const decisionInputsAllAssumed = assumedInputs.includes('jet') && assumedInputs.includes('carbon') && assumedInputs.includes('reserve');
+  const tippingSignal = usingDefaultTippingPoint || tippingAssumed
+    ? { label: tippingAssumed ? copy.transition_signal.needs_review_assumed : copy.transition_signal.needs_review, tone: 'text-warning' }
     : tippingPointLabel(tippingPoint.signal, copy.transition_signal);
-  const fallbackCount = Number(usingDefaultTippingPoint) + Number(usingDefaultDecision) + Number(reserve == null);
+  const fallbackCount = assumedInputs.length;
   const dataPosture =
     fallbackCount === 0 ? copy.data_posture.connected : fallbackCount === 3 ? copy.data_posture.assumed : copy.data_posture.partial;
   const dataTone = fallbackCount === 0 ? 'text-success' : fallbackCount === 3 ? 'text-danger' : 'text-warning';
@@ -275,7 +322,7 @@ function WorkspaceSignals({
         label={copy.transition_signal.label}
         value={tippingSignal.label}
         valueClassName={tippingSignal.tone}
-        hint={usingDefaultTippingPoint ? copy.transition_signal.hint_fallback : copy.transition_signal.hint}
+        hint={usingDefaultTippingPoint ? copy.transition_signal.hint_fallback : tippingAssumed ? fill(copy.transition_signal[tippingInputsAllAssumed ? 'assumed_hint_all' : 'assumed_hint'], { inputs: assumptionDescription(copy, assumedInputs.filter((input) => input !== 'reserve'), tippingPoint, airlineDecision) }) : copy.transition_signal.hint}
       />
       <MetricCard
         label={copy.data_posture.label}
@@ -289,9 +336,9 @@ function WorkspaceSignals({
       />
       <MetricCard
         label={copy.airline_signal.label}
-        value={usingDefaultDecision ? copy.airline_signal.needs_review : airlineDecisionLabel(airlineDecision.signal, copy.airline_signal)}
-        valueClassName={usingDefaultDecision ? 'text-warning' : 'text-accent'}
-        hint={copy.airline_signal.hint}
+        value={decisionAssumed ? copy.airline_signal.needs_review_assumed : usingDefaultDecision ? copy.airline_signal.needs_review : airlineDecisionLabel(airlineDecision.signal, copy.airline_signal)}
+        valueClassName={decisionAssumed || usingDefaultDecision ? 'text-warning' : 'text-accent'}
+        hint={usingDefaultDecision ? copy.source_airline_fallback : decisionAssumed ? fill(copy.transition_signal[decisionInputsAllAssumed ? 'assumed_hint_all' : 'assumed_hint'], { inputs: assumptionDescription(copy, assumedInputs, tippingPoint, airlineDecision) }) : copy.airline_signal.hint}
       />
       <MetricCard
         label={copy.reserve.label}
@@ -397,8 +444,11 @@ function WorkspacePanels({
   reserve,
   tippingPoint,
   airlineDecision,
+  assumedInputs,
   policyTargets,
-  projectJetReference
+  projectJetReference,
+  tippingPlaceholder,
+  decisionPlaceholder
 }: {
   copy: ScenariosMessages;
   locale: Locale;
@@ -406,8 +456,11 @@ function WorkspacePanels({
   reserve: Awaited<ReturnType<typeof getDashboardReadModel>>['reserve'];
   tippingPoint: TippingPointResponse;
   airlineDecision: AirlineDecisionResponse;
+  assumedInputs: ReadonlyArray<ReadinessAssumedInput>;
   policyTargets: PolicyTarget[];
   projectJetReference: Figure;
+  tippingPlaceholder: boolean;
+  decisionPlaceholder: boolean;
 }) {
   return (
     <>
@@ -419,6 +472,9 @@ function WorkspacePanels({
             initialDecision={airlineDecision}
             policyTargets={policyTargets}
             projectJetReference={projectJetReference}
+            assumedInputs={assumedInputs}
+            initialTippingPlaceholder={tippingPlaceholder}
+            initialDecisionPlaceholder={decisionPlaceholder}
           />
         </Panel>
       ) : null}
@@ -525,14 +581,24 @@ export async function ScenariosPage({ locale }: { locale: Locale }) {
       ? getPolicyTargets(copy.policy_target_methods)
       : Promise.resolve([] as PolicyTarget[])
   ]);
-  const usingDefaultTippingPoint = readModel.tippingPoint == null;
-  const usingDefaultDecision = readModel.airlineDecision == null;
-  const tippingPoint = readModel.tippingPoint ?? defaultTippingPointResponse();
-  const airlineDecision = readModel.airlineDecision ?? defaultAirlineDecisionResponse();
-  const reserve = readModel.reserve;
+  const initialAnalysis = surface.show_transition_readiness
+    ? await initialWorkspaceAnalysis(readModel)
+    : {
+        tippingPoint: readModel.tippingPoint ?? defaultTippingPointResponse(),
+        airlineDecision: readModel.airlineDecision ?? defaultAirlineDecisionResponse(),
+        assumedInputs: [] as ReadonlyArray<ReadinessAssumedInput>,
+        tippingPlaceholder: false,
+        decisionPlaceholder: false
+      };
+  const usingDefaultTippingPoint = initialAnalysis.tippingPlaceholder;
+  const usingDefaultDecision = initialAnalysis.decisionPlaceholder;
+  const tippingPoint = initialAnalysis.tippingPoint;
+  const airlineDecision = initialAnalysis.airlineDecision;
+  const reserve = initialAnalysis.assumedInputs.includes('reserve') ? null : readModel.reserve;
   const projectJetReference = esgSafJetReference(readModel.market, locale);
+  const hasTippingAssumption = initialAnalysis.assumedInputs.some((input) => input === 'jet' || input === 'carbon');
   const asOf = surface.show_transition_readiness
-    ? usingDefaultTippingPoint
+    ? hasTippingAssumption || usingDefaultTippingPoint
       ? null
       : tippingPoint.generated_at
     : readModel.isFallback
@@ -550,15 +616,23 @@ export async function ScenariosPage({ locale }: { locale: Locale }) {
     },
     {
       id: 'tipping-point-analysis',
-      label: usingDefaultTippingPoint ? copy.source_tipping_fallback : copy.source_tipping_live,
-      asOf: usingDefaultTippingPoint ? null : tippingPoint.generated_at,
-      basis: usingDefaultTippingPoint ? 'assumption' : 'derived'
+      label: usingDefaultTippingPoint
+        ? copy.source_tipping_fallback
+        : hasTippingAssumption
+          ? fill(copy.source_tipping_assumed, { inputs: assumptionDescription(copy, initialAnalysis.assumedInputs.filter((input) => input !== 'reserve'), tippingPoint, airlineDecision) })
+          : copy.source_tipping_live,
+      asOf: hasTippingAssumption || usingDefaultTippingPoint ? null : tippingPoint.generated_at,
+      basis: hasTippingAssumption || usingDefaultTippingPoint ? 'assumption' : 'derived'
     },
     {
       id: 'airline-decision-analysis',
-      label: usingDefaultDecision ? copy.source_airline_fallback : copy.source_airline_live,
-      asOf: usingDefaultDecision ? null : airlineDecision.generated_at,
-      basis: usingDefaultDecision ? 'assumption' : 'derived'
+      label: usingDefaultDecision
+        ? copy.source_airline_fallback
+        : initialAnalysis.assumedInputs.length
+          ? fill(copy.source_airline_assumed, { inputs: assumptionDescription(copy, initialAnalysis.assumedInputs, tippingPoint, airlineDecision) })
+          : copy.source_airline_live,
+      asOf: usingDefaultDecision || initialAnalysis.assumedInputs.length ? null : airlineDecision.generated_at,
+      basis: usingDefaultDecision || initialAnalysis.assumedInputs.length ? 'assumption' : 'derived'
     },
     {
       id: 'reserve-signal',
@@ -607,6 +681,7 @@ export async function ScenariosPage({ locale }: { locale: Locale }) {
           airlineDecision={airlineDecision}
           usingDefaultTippingPoint={usingDefaultTippingPoint}
           usingDefaultDecision={usingDefaultDecision}
+          assumedInputs={initialAnalysis.assumedInputs}
         />
       ) : (
         <ReviewSignals copy={copy} locale={locale} readModel={readModel} />
@@ -620,6 +695,9 @@ export async function ScenariosPage({ locale }: { locale: Locale }) {
           reserve={reserve}
           tippingPoint={tippingPoint}
           airlineDecision={airlineDecision}
+          assumedInputs={initialAnalysis.assumedInputs}
+          tippingPlaceholder={usingDefaultTippingPoint}
+          decisionPlaceholder={usingDefaultDecision}
           policyTargets={policyTargets}
           projectJetReference={projectJetReference}
         />

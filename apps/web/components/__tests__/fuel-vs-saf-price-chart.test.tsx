@@ -41,6 +41,21 @@ describe('FuelVsSafPriceChart', () => {
     expect(container.firstChild).not.toBeNull();
   });
 
+  it('replaces pathway status with review language when inputs are assumed', () => {
+    const { container } = render(
+      <FuelVsSafPriceChart
+        fossilJetUsdPerL={assumed({ value: 0.781, unit: 'USD/L', sourceId: 'test', method: 'fixture' })}
+        effectiveFossilJetUsdPerL={derived({ value: 1.47, unit: 'USD/L', sourceId: 'test', asOf: null, method: 'fixture' })}
+        pathways={[{ ...toPathwayCostRow({ pathway_key: 'hefa', display_name: 'HEFA', net_cost_low_usd_per_l: 1.8, net_cost_high_usd_per_l: 2.2, spread_low_pct: 42, spread_high_pct: 42, status: 'premium' }, { asOf: null, basis: 'assumption', method: 'fixture' }), status: 'premium' }]}
+        assumed
+      />
+    );
+
+    expect(container.textContent).toContain('需复核（含假设输入）');
+    expect(container.textContent).toContain('1.80 USD/L 至 2.20 USD/L（假设）');
+    expect(container.textContent).not.toContain('premium');
+  });
+
   it('draws a single-point band as a point, not a range', () => {
     const cost = (low: number, high: number) =>
       toPathwayCostRow(
