@@ -1,7 +1,67 @@
-import { render, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TransitionReadinessDashboard } from '@/components/transition-readiness-dashboard';
-import { derived } from '@/lib/figure';
+import { derived, missing } from '@/lib/figure';
+import { messagesFor } from '@/lib/i18n';
+
+function stubReadinessFetches() {
+  const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.startsWith('/api/pathways/compare')) {
+      return { ok: true, json: async () => ({ rows: [] }) };
+    }
+    if (url.startsWith('/api/analysis/tipping-point')) {
+      return {
+        ok: true,
+        json: async () => ({
+          generated_at: null,
+          signal: 'fossil_still_advantaged',
+          inputs: { fossil_jet_usd_per_l: 1.2, carbon_price_eur_per_t: 80, subsidy_usd_per_l: 0.2, blend_rate_pct: 2 },
+          effective_fossil_jet_usd_per_l: 1.3,
+          pathways: []
+        })
+      };
+    }
+    return {
+      ok: true,
+      json: async () => ({
+        generated_at: null,
+        signal: 'incremental_adjustment',
+        inputs: { fossil_jet_usd_per_l: 1.2, reserve_weeks: 4, carbon_price_eur_per_t: 80, pathway_key: 'hefa' },
+        probabilities: { raise_fares: 0.2, cut_capacity: 0.3, buy_spot_saf: 0.1, sign_long_term_offtake: 0.25, ground_routes: 0.15 }
+      })
+    };
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
+const baseProps = {
+  initialTippingPoint: {
+    generated_at: null,
+    signal: 'fossil_still_advantaged',
+    inputs: { fossil_jet_usd_per_l: 1.2, carbon_price_eur_per_t: 80, subsidy_usd_per_l: 0.2, blend_rate_pct: 2 },
+    effective_fossil_jet_usd_per_l: 1.3,
+    pathways: []
+  },
+  initialDecision: {
+    generated_at: null,
+    signal: 'incremental_adjustment',
+    inputs: { fossil_jet_usd_per_l: 1.2, reserve_weeks: 4, carbon_price_eur_per_t: 80, pathway_key: 'hefa' },
+    probabilities: { raise_fares: 0.2, cut_capacity: 0.3, buy_spot_saf: 0.1, sign_long_term_offtake: 0.25, ground_routes: 0.15 }
+  },
+  initialReserve: null,
+  policyTargets: []
+};
+
+const derivedReference = derived({
+  value: 0.781 / 1.0678,
+  unit: 'EUR/L',
+  sourceId: 'saf-tipping-model',
+  asOf: '2026-12-22T00:00:00Z',
+  precision: 4,
+  method: 'EUR/L = EU jet USD/L ÷ ECB USD/EUR'
+});
 
 describe('TransitionReadinessDashboard', () => {
   afterEach(() => {
@@ -83,6 +143,7 @@ describe('TransitionReadinessDashboard', () => {
             label: 'Target'
           }
         ]}
+        projectJetReference={derivedReference}
       />
     );
 
@@ -136,8 +197,40 @@ describe('TransitionReadinessDashboard', () => {
         }}
         initialReserve={null}
         policyTargets={[]}
+        projectJetReference={derivedReference}
       />
     );
+
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith('/api/pathways/compare'))).toBe(true);
+    });
+  });
+
+  it('shows the derived EUR/L jet reference instead of reporting it missing', async () => {
+    const fetchMock = stubReadinessFetches();
+
+    render(<TransitionReadinessDashboard {...baseProps} projectJetReference={derivedReference} />);
+
+    expect(screen.getByText('0.7314 EUR/L')).toBeInTheDocument();
+    expect(screen.queryByText(/航煤参考价缺失/)).toBeNull();
+
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith('/api/pathways/compare'))).toBe(true);
+    });
+  });
+
+  it('reports a missing jet reference without inventing a EUR/L value', async () => {
+    const fetchMock = stubReadinessFetches();
+    const reference = missing({
+      unit: 'EUR/L',
+      sourceId: 'saf-tipping-model',
+      reason: messagesFor('zh').saf_project_economics.missing_reference
+    });
+
+    render(<TransitionReadinessDashboard {...baseProps} projectJetReference={reference} />);
+
+    expect(screen.getByText(/航煤参考价缺失/)).toBeInTheDocument();
+    expect(screen.queryByText(/\d+\.\d+ EUR\/L/)).toBeNull();
 
     await waitFor(() => {
       expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith('/api/pathways/compare'))).toBe(true);

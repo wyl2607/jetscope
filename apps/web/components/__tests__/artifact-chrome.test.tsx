@@ -480,6 +480,14 @@ describe('artifacts do not draw their own card', () => {
         }}
         initialReserve={null}
         policyTargets={[]}
+        projectJetReference={derived({
+          value: 0.8,
+          unit: 'EUR/L',
+          sourceId: 'test',
+          asOf: '2026-08-06T06:00:00Z',
+          precision: 4,
+          method: 'test fixture jet reference'
+        })}
       />
     );
 
