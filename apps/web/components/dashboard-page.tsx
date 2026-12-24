@@ -9,6 +9,7 @@ import { SafPathwayComparisonTable } from '@/components/saf-pathway-comparison-t
 import { SourceFooter, type SourceRef } from '@/components/source-footer';
 import { StatusBanner } from '@/components/status-banner';
 import { getDashboardReadModel, type DashboardReadModel } from '@/lib/dashboard-read-model';
+import { esgSafJetReference } from '@/lib/esg-saf-economics';
 import { presentDashboardMarket } from '@/lib/market-quote-read-model';
 import { loadEuEtsPressure } from '@/lib/eu-ets-pressure-read-model';
 import { messagesFor, type DashboardMessages, type Locale } from '@/lib/i18n';
@@ -150,6 +151,7 @@ export async function DashboardPage({ locale }: { locale: Locale }) {
   ]);
 
   const market = readModel.market.values;
+  const projectJetReference = esgSafJetReference(readModel.market, locale);
   const risk = readModel.topRiskSignal;
   const freshness = readModel.freshnessSignal;
   const sourceStatus = readModel.market.source_status;
@@ -427,6 +429,7 @@ export async function DashboardPage({ locale }: { locale: Locale }) {
               )
             )}
             sources={pathwayComparison.sourceByKey}
+            projectJetReference={projectJetReference}
           />
         </Panel>
       ) : null}
