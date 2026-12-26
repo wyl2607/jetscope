@@ -14,7 +14,7 @@ const probabilities = { raise_fares: 0.45, cut_capacity: 0.3, buy_spot_saf: 0.2,
 function apiResult(url: URL) {
   const jet = Number(url.searchParams.get('fossil_jet_usd_per_l'));
   const carbon = Number(url.searchParams.get('carbon_price_eur_per_t'));
-  const values = jet === 1.3 && carbon === 95 ? [1.4748, -5.17] : jet === 0.781 && carbon === 95 ? [1.4748, 42.32] : jet === 0.781 && carbon === 80.86 ? [1.4772, 47.98] : null;
+  const values = jet === 1.3 && carbon === 95 ? [1.4748, -5.17] : jet === 1.3 && carbon === 80.86 ? [1.4772, 47.98] : jet === 0.781 && carbon === 95 ? [1.4748, 42.32] : jet === 0.781 && carbon === 80.86 ? [1.4772, 47.98] : null;
   if (!values) throw new Error(`Unexpected inputs: ${url}`);
   const [cost, spread] = values;
   const signal = spread < 0 ? 'switch_window_opening' : 'fossil_still_advantaged';
@@ -101,19 +101,38 @@ describe('zh scenarios result provenance', () => {
     expect(screen.queryByText('最后拍卖价 · 2026-12-15')).toBeNull();
   });
 
+  it('uses the last auction in fallback mode while keeping every input assumed', async () => {
+    const model = { ...makeReadModel(), isFallback: true };
+    vi.mocked(getDashboardReadModel).mockResolvedValue(model);
+    handler = (url) => url.pathname.endsWith('/market/history') ? ok({ metrics: { eu_ets_price_eur_per_t: { points: [
+      { value: 80.86, as_of: '2026-12-14T23:00:00-01:00', quality: 'observed', source: 'eex-eua-auction' }
+    ] } } }) : undefined;
+    render(await ScenariosPage({ locale: 'zh' }));
+    await waitFor(() => expect(analysisUrls().length).toBe(2));
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith('/market/history?window_days=90'))).toBe(true);
+    for (const url of analysisUrls()) {
+      expect(url.searchParams.get('fossil_jet_usd_per_l')).toBe('1.3000');
+      expect(url.searchParams.get('carbon_price_eur_per_t')).toBe('80.86');
+    }
+    expect(document.body.textContent).toContain('最后拍卖价 · 2026-12-15');
+    expect(screen.getByText('最后拍卖价 · 2026-12-15')).toBeInTheDocument();
+    expect(screen.getByLabelText('化石航油价格（假设）')).toHaveValue('1.3');
+    expect(screen.getByLabelText('碳价（假设）')).toHaveValue('80.86');
+    expect(screen.getByLabelText('储备周数（假设）')).toHaveValue('3');
+  });
+
   it('keeps 95 when history fails', async () => {
+    vi.mocked(getDashboardReadModel).mockResolvedValue({ ...makeReadModel(), isFallback: true });
     handler = (url) => url.pathname.endsWith('/market/history') ? Promise.reject(new Error('history unavailable')) : undefined;
     render(await ScenariosPage({ locale: 'zh' }));
     expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('/market/history?window_days=90'))).toBe(true);
     for (const url of analysisUrls()) expect(url.searchParams.get('carbon_price_eur_per_t')).toBe('95.00');
-    expect(document.body.textContent).toContain('碳价采用假设值 95 EUR/t');
+    expect(screen.getByLabelText('碳价（假设）')).toHaveValue('95');
     expect(screen.queryByText(/最后拍卖价 ·/)).toBeNull();
   });
 
-  it.each([true, false])('does not request history for usable carbon or fallback (usable=%s)', async (usable) => {
-    const model = makeReadModel(usable);
-    model.isFallback = !usable;
-    vi.mocked(getDashboardReadModel).mockResolvedValue(model);
+  it('does not request history for usable carbon', async () => {
+    vi.mocked(getDashboardReadModel).mockResolvedValue(makeReadModel(true));
     render(await ScenariosPage({ locale: 'zh' }));
     expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('/market/history'))).toBe(false);
     expect(screen.queryByText(/最后拍卖价 ·/)).toBeNull();

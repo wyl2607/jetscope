@@ -196,12 +196,12 @@ function usableReserve(readModel: Awaited<ReturnType<typeof getDashboardReadMode
 
 async function initialWorkspaceAnalysis(readModel: Awaited<ReturnType<typeof getDashboardReadModel>>) {
   const jet = readModel.isFallback ? DEFAULT_JET : readModel.analysisInputs.fossilJetUsdPerL ?? DEFAULT_JET;
-  const auction = !readModel.isFallback && readModel.analysisInputs.carbonPriceEurPerT == null
+  const auction = (readModel.isFallback || readModel.analysisInputs.carbonPriceEurPerT == null)
     ? await fetchJson<MarketHistory>('/market/history?window_days=90')
         .then((history) => selectLastAuctionPrice(history.metrics.eu_ets_price_eur_per_t?.points, Date.now()))
         .catch(() => null)
     : null;
-  const carbon = readModel.isFallback ? DEFAULT_CARBON : readModel.analysisInputs.carbonPriceEurPerT ?? auction?.value ?? DEFAULT_CARBON;
+  const carbon = readModel.isFallback ? auction?.value ?? DEFAULT_CARBON : readModel.analysisInputs.carbonPriceEurPerT ?? auction?.value ?? DEFAULT_CARBON;
   const reserveSignal = usableReserve(readModel);
   const reserve = reserveSignal?.coverage_weeks ?? DEFAULT_RESERVE;
   const assumedInputs: ReadinessAssumedInput[] = [];
