@@ -145,6 +145,9 @@
     "limitation_research_disabled": "当前环境未启用 AI 研究流水线，首页明确展示这一边界。"
   },
   "dashboard": {
+    "pathways_carbon_review": "需复核（碳价已过期）",
+    "pathways_carbon_expired": "碳价为 {date} 的拍卖价 {value} EUR/t，已过期，结论需复核。",
+    "pathways_carbon_expired_undated": "碳价已过期，结论需复核。",
     "market_price": "市场价格",
     "carbon_intensity": "碳强度",
     "germany_premium": "德国补贴溢价",
@@ -990,6 +993,8 @@
     }
   },
   "scenarios": {
+    "carbon_auction_substitute": "碳价采用最后拍卖价 {value} EUR/t（{date}，已过期，按假设处理）",
+    "carbon_auction_note": "最后拍卖价 · {date}",
     "analysis_unavailable": "分析结果暂不可用",
     "meta_title": "情景工作区",
     "meta_description": "管理 SAF 转型情景、比较政策路径，并通过持久化情景库工作流监测就绪度信号。",

@@ -170,6 +170,28 @@ describe('DashboardPage', () => {
     });
   });
 
+  it.each(['expired', 'undated', 'usable', 'missing'])('handles %s carbon in the pathway verdict', async (kind) => {
+    const model = mockReadModel();
+    getDashboardReadModel.mockResolvedValue({ ...model,
+      analysisInputs: { ...model.analysisInputs, carbonPriceEurPerT: kind === 'usable' ? 80.86 : null },
+      market: { ...model.market, values: { ...model.market.values, carbon_proxy_usd_per_t: null, eu_ets_price_eur_per_t: kind === 'missing' ? null : 80.86 },
+        source_details: { eu_ets: { source: 'eex-eua-auction', status: 'stale', value: 80.86, observed_at: kind === 'undated' ? null : '2026-12-14T23:00:00Z' } } }
+    });
+    render(await DashboardPage({ locale: 'zh' }));
+    if (kind === 'missing') {
+      expect(screen.queryByTestId('pathway-table')).toBeNull();
+      expect(loadPathwayComparison).not.toHaveBeenCalled();
+    } else {
+      const props = safTableProps.mock.calls[0][0];
+      expect(props.assumed).toBeUndefined();
+      expect(props.reviewStatus).toBe(kind === 'usable' ? undefined : '需复核（碳价已过期）');
+      if (kind !== 'usable') {
+        expect(screen.getByText('对比信号：需复核（碳价已过期）')).toHaveClass('text-warning');
+        expect(screen.getByText(kind === 'undated' ? '碳价已过期，结论需复核。' : '碳价为 2026-12-14 的拍卖价 80.86 EUR/t，已过期，结论需复核。')).toBeInTheDocument();
+      } else expect(screen.queryByText(/结论需复核/)).toBeNull();
+    }
+  });
+
   it('passes the derived EUR/L jet reference to the SAF pathway table when both published inputs exist', async () => {
     getDashboardReadModel.mockResolvedValue({
       ...mockReadModel(),
