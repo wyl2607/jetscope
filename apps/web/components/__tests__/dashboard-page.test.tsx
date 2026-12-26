@@ -184,10 +184,14 @@ describe('DashboardPage', () => {
     } else {
       const props = safTableProps.mock.calls[0][0];
       expect(props.assumed).toBeUndefined();
-      expect(props.reviewStatus).toBe(kind === 'usable' ? undefined : '需复核（碳价已过期）');
+      expect(props.reviewStatus).toBe(
+        kind === 'usable' ? undefined : kind === 'undated' ? '需复核（碳价日期不明）' : '需复核（碳价已过期）'
+      );
       if (kind !== 'usable') {
-        expect(screen.getByText('对比信号：需复核（碳价已过期）')).toHaveClass('text-warning');
-        expect(screen.getByText(kind === 'undated' ? '碳价已过期，结论需复核。' : '碳价为 2026-12-14 的拍卖价 80.86 EUR/t，已过期，结论需复核。')).toBeInTheDocument();
+        const status = kind === 'undated' ? '需复核（碳价日期不明）' : '需复核（碳价已过期）';
+        const note = kind === 'undated' ? '碳价没有可核对的日期，结论需复核。' : '碳价为 2026-12-14 的拍卖价 80.86 EUR/t，已过期，结论需复核。';
+        expect(screen.getByText(`对比信号：${status}`)).toHaveClass('text-warning');
+        expect(screen.getByText(note)).toBeInTheDocument();
       } else expect(screen.queryByText(/结论需复核/)).toBeNull();
     }
   });

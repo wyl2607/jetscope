@@ -166,8 +166,9 @@
   },
   "dashboard": {
     "pathways_carbon_review": "Prüfung nötig (CO₂-Preis veraltet)",
+    "pathways_carbon_review_undated": "Prüfung nötig (Datum des CO₂-Preises unbekannt)",
     "pathways_carbon_expired": "CO₂-Auktionspreis vom {date}: {value} EUR/t, veraltet; Ergebnis prüfen.",
-    "pathways_carbon_expired_undated": "CO₂-Preis veraltet; Ergebnis prüfen.",
+    "pathways_carbon_undated": "Für den CO₂-Preis gibt es kein prüfbares Datum; Ergebnis prüfen.",
     "market_price": "Marktpreis",
     "carbon_intensity": "Kohlenstoffintensität",
     "germany_premium": "Deutschland Prämie",
@@ -1018,7 +1019,7 @@
     }
   },
   "scenarios": {
-    "carbon_auction_substitute": "CO₂-Preis: letzter Auktionspreis {value} EUR/t ({date}, veraltet, als Annahme behandelt)",
+    "carbon_auction_substitute": "CO₂-Preis: letzter Auktionspreis {value} EUR/t ({date}, als Annahme behandelt)",
     "carbon_auction_note": "Letzter Auktionspreis · {date}",
     "analysis_unavailable": "Analyseergebnis derzeit nicht verfügbar",
     "meta_title": "Szenario-Workbench",

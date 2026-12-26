@@ -91,7 +91,7 @@ describe('zh scenarios result provenance', () => {
     await waitFor(() => expect(analysisUrls().length).toBe(4));
     expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith('/market/history?window_days=90'))).toBe(true);
     for (const url of analysisUrls()) expect(url.searchParams.get('carbon_price_eur_per_t')).toBe('80.86');
-    expect(screen.getAllByText('碳价采用最后拍卖价 80.86 EUR/t（2026-12-15，已过期，按假设处理），其余输入为已发布值；需复核后再判断。')).toHaveLength(2);
+    expect(screen.getAllByText('碳价采用最后拍卖价 80.86 EUR/t（2026-12-15，按假设处理），其余输入为已发布值；需复核后再判断。')).toHaveLength(2);
     expect(screen.getByText(/临界点分析已返回.*最后拍卖价.*80.86/).closest('li')).toHaveTextContent('情景假设');
     expect(screen.getByText(/航司决策分析已返回.*最后拍卖价.*80.86/).closest('li')).toHaveTextContent('情景假设');
     expectRow('48.0%', true);
