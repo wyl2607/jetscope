@@ -116,27 +116,27 @@ export function AirlineDecisionMatrix({ decision, reserveWeeks, pathwayKey, assu
         </div>
       )}
 
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {rows.map(([key, value]) => {
-          const copy = DECISION_COPY[key];
-          return (
-            <article key={String(key)} className="rounded-2xl border border-line bg-surface/90 p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div>
+      <div className="@container">
+        <div className="grid grid-cols-1 gap-3 @min-[20rem]:grid-cols-2 @min-[36rem]:grid-cols-3">
+          {rows.map(([key, value]) => {
+            const copy = DECISION_COPY[key];
+            return (
+              <article key={String(key)} className="rounded-2xl border border-line bg-surface/90 p-4">
+                <div className="flex items-start justify-between gap-3">
                   <h5 className="text-sm font-medium text-ink">{copy.title}</h5>
-                  <p className="mt-2 text-xs leading-6 text-muted">{copy.body}</p>
+                  <span className="text-sm font-semibold text-ink">{probabilityLabel(value)}</span>
                 </div>
-                <span className="text-sm font-semibold text-ink">{probabilityLabel(value)}</span>
-              </div>
-              <div className="mt-4 h-2 overflow-hidden rounded-full bg-line">
-                <div
-                  className="h-full rounded-full bg-accent"
-                  style={{ width: `${Math.max(4, value * 100)}%` }}
-                />
-              </div>
-            </article>
-          );
-        })}
+                <p className="mt-2 text-xs leading-6 text-muted">{copy.body}</p>
+                <div className="mt-4 h-2 overflow-hidden rounded-full bg-line">
+                  <div
+                    className="h-full rounded-full bg-accent"
+                    style={{ width: `${Math.max(4, value * 100)}%` }}
+                  />
+                </div>
+              </article>
+            );
+          })}
+        </div>
       </div>
     </section>
   );
