@@ -229,7 +229,10 @@ describe('SafPathwayComparisonTable', () => {
       expect(fetchMock.mock.calls.some(([url]) => String(url) === '/api/pathways/compare?fossil_jet_usd_per_l=1')).toBe(true);
     });
     expect(screen.getByText('73%')).toBeInTheDocument();
+    const co2Header = screen.getByRole('columnheader', { name: 'CO₂ 减排' });
+    expect(co2Header).toHaveClass('min-w-24', 'md:min-w-0');
     const co2Cell = screen.getByText('73%').closest('td')!;
+    expect(co2Cell).toHaveClass('min-w-24', 'md:min-w-0');
     expect(co2Cell).toHaveTextContent('情景假设');
     expect(co2Cell.querySelector('[title]')).toHaveAttribute(
       'title',

@@ -625,14 +625,22 @@ export function TippingPointWorkbench({
                 reason: '碳价缺失，无法计算有效化石航油成本',
                 basis: 'assumption'
               })
-            : effectiveFossilJetFigure(
-                tippingPoint?.effectiveFossilJetUsdPerL ?? fossilJetUsdPerL,
-                fossilJetFigure(
-                  tippingPoint?.inputs.fossilJetUsdPerL ?? fossilJetUsdPerL,
-                  liveDefaults.fossilJetUsdPerL,
-                  fossilJetUserControlled
-                )
-              )}
+            : tippingPoint?.effectiveFossilJetUsdPerL == null ||
+                !Number.isFinite(tippingPoint.effectiveFossilJetUsdPerL)
+              ? missing({
+                  unit: 'USD/L',
+                  sourceId: WORKBENCH_SOURCE_ID,
+                  reason: '尚无计算结果，无法显示有效化石航油成本',
+                  basis: 'assumption'
+                })
+              : effectiveFossilJetFigure(
+                  tippingPoint.effectiveFossilJetUsdPerL,
+                  fossilJetFigure(
+                    tippingPoint.inputs.fossilJetUsdPerL ?? fossilJetUsdPerL,
+                    liveDefaults.fossilJetUsdPerL,
+                    fossilJetUserControlled
+                  )
+                )}
           pathways={pathways}
           assumed={tippingAssumed}
         />

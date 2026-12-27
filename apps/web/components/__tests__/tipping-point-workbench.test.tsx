@@ -181,8 +181,11 @@ describe('TippingPointWorkbench', () => {
       />
     );
 
-    expect(screen.getAllByText('2.00 USD/L')).toHaveLength(2);
+    expect(screen.getAllByText('2.00 USD/L')).toHaveLength(1);
     expect(screen.getAllByTestId('figure-basis-assumption').some((mark) => mark.title === '你的输入（假设值）')).toBe(true);
+    const effectiveSection = screen.getByText('有效化石航油成本', { selector: 'p' }).closest('div.rounded-xl')!;
+    expect(effectiveSection).toHaveTextContent('尚无计算结果');
+    expect(effectiveSection).not.toHaveTextContent('2.00');
     expect(document.querySelector('time')).toBeNull();
   });
 
@@ -205,8 +208,11 @@ describe('TippingPointWorkbench', () => {
       />
     );
 
-    expect(screen.getAllByText('1.20 USD/L')).toHaveLength(2);
+    expect(screen.getAllByText('1.20 USD/L')).toHaveLength(1);
     expect(screen.getAllByTestId('figure-basis-observed')).toHaveLength(1);
+    const effectiveSection = screen.getByText('有效化石航油成本', { selector: 'p' }).closest('div.rounded-xl')!;
+    expect(effectiveSection).toHaveTextContent('尚无计算结果');
+    expect(effectiveSection).not.toHaveTextContent('1.20');
   });
 
   it('ignores out-of-bounds or non-numeric query parameters, using live defaults instead', () => {
@@ -621,6 +627,28 @@ describe('TippingPointWorkbench', () => {
     expect(effectiveSection).toHaveTextContent('—');
     expect(effectiveSection).toHaveTextContent('碳价缺失');
     expect(effectiveSection).not.toHaveTextContent('1.30');
+    expect(effectiveSection).not.toHaveTextContent('推导');
+  });
+
+  it('shows the effective fossil jet cost as missing when carbon is present but reserve is missing and there is no computed result', () => {
+    render(
+      <TippingPointWorkbench
+        initialTippingPoint={null}
+        initialDecision={null}
+        initialReserveWeeks={missing({ unit: 'weeks', sourceId: 'test', reason: '储备数据缺失' })}
+        liveDefaults={{
+          ...testLiveDefaults,
+          fossilJetUsdPerL: observedFuel,
+          carbonPriceEurPerT: observedCarbon,
+          reserveWeeks: missing({ unit: 'weeks', sourceId: 'test', reason: '储备数据缺失' })
+        }}
+      />
+    );
+
+    const effectiveSection = screen.getByText('有效化石航油成本', { selector: 'p' }).closest('div.rounded-xl')!;
+    expect(effectiveSection).toHaveTextContent('—');
+    expect(effectiveSection).toHaveTextContent('尚无计算结果');
+    expect(effectiveSection).not.toHaveTextContent('1.20');
     expect(effectiveSection).not.toHaveTextContent('推导');
   });
 });

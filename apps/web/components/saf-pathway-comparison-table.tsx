@@ -108,7 +108,7 @@ export function SafPathwayComparisonTable({ spreadBase, pathways, selectedPathwa
             <tr className="border-b border-line text-muted">
               <th className="py-3 pr-4">路径</th>
               <th className="py-3 pr-4">净成本</th>
-              <th className="py-3 pr-4">CO₂ 减排</th>
+              <th className="min-w-24 py-3 pr-4 md:min-w-0">CO₂ 减排</th>
               <th className="whitespace-nowrap py-3 pr-4">成熟度</th>
               <th className="min-w-28 py-3 pr-4">状态</th>
               <th className="whitespace-normal py-3 pr-4" aria-label={spreadLabel}>
@@ -149,7 +149,7 @@ export function SafPathwayComparisonTable({ spreadBase, pathways, selectedPathwa
                       ) : null}
                     </span>
                   </td>
-                  <td className="py-3 pr-4">
+                  <td className="min-w-24 py-3 pr-4 md:min-w-0">
                     {details ? (
                       <FigureValue figure={details.carbonReduction} locale="zh" size="inline" showTimestamp={false} />
                     ) : '无数据'}
