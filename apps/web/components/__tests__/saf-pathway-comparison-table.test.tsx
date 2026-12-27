@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SafPathwayComparisonTable, splitSpreadLabel } from '@/components/saf-pathway-comparison-table';
 import { esgSafJetReference } from '@/lib/esg-saf-economics';
-import { toPathwayCostRow } from '@/lib/pathways-read-model';
+import { analysisFxFigure, toPathwayCostRow } from '@/lib/pathways-read-model';
 
 const hefaFixture = toPathwayCostRow(
   {
@@ -150,6 +150,45 @@ describe('SafPathwayComparisonTable', () => {
     expect(screen.getByText('估算（estimated）')).toBeInTheDocument();
     expect(screen.getByText(/EUR\/L = EU/).textContent).toContain('ecb（陈旧（stale），2026-09-29T00:00:00Z）');
     expect(screen.getByText(/外部模型/)).toBeInTheDocument();
+  });
+
+  it('shows an observed ECB conversion rate with its value, unit, precision and date', () => {
+    const fx = analysisFxFigure({
+      usd_per_eur: 1.0695,
+      status: 'live',
+      basis: 'observed',
+      as_of: '2026-12-24T15:00:00Z',
+      source: 'ecb'
+    });
+    render(<SafPathwayComparisonTable spreadBase="with_carbon" selectedPathwayKey="hefa" pathways={[hefaFixture]} pathwayDetails={{}} fx={fx} />);
+    const line = screen.getByText(/换算汇率/);
+    expect(line).toHaveTextContent('1.0695 USD/EUR');
+    expect(line.querySelector('[data-testid="figure-basis-observed"]')).not.toBeNull();
+    const stamp = line.querySelector('time');
+    expect(stamp).not.toBeNull();
+    expect(stamp).toHaveAttribute('dateTime', '2026-12-24T15:00:00Z');
+  });
+
+  it('marks the built-in assumption rate as a scenario assumption without a date', () => {
+    const fx = analysisFxFigure({
+      usd_per_eur: 1.1435,
+      status: 'missing',
+      basis: 'assumption',
+      as_of: null,
+      source: '内置假设汇率 / built-in assumption FX'
+    });
+    render(<SafPathwayComparisonTable spreadBase="with_carbon" selectedPathwayKey="hefa" pathways={[hefaFixture]} pathwayDetails={{}} fx={fx} />);
+    const line = screen.getByText(/换算汇率/);
+    expect(line).toHaveTextContent('1.1435 USD/EUR');
+    const mark = line.querySelector('[data-testid="figure-basis-assumption"]');
+    expect(mark).not.toBeNull();
+    expect(mark).toHaveAttribute('title', 'ECB 汇率不可用，使用内置假设汇率');
+    expect(line.querySelector('time')).toBeNull();
+  });
+
+  it('omits the conversion-rate line when an old response has no fx field', () => {
+    render(<SafPathwayComparisonTable spreadBase="with_carbon" selectedPathwayKey="hefa" pathways={[hefaFixture]} pathwayDetails={{}} />);
+    expect(screen.queryByText(/换算汇率/)).toBeNull();
   });
 
   it('discloses missing price prefill and still provides a preset link', () => {

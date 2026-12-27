@@ -16,6 +16,7 @@ type Props = {
    *  the table renders provenance columns; when omitted it renders as before. */
   sources?: Record<string, PathwaySourceView>;
   projectJetReference?: Figure;
+  fx?: Figure;
   assumed?: boolean;
   reviewStatus?: string;
   wrapSpread?: boolean;
@@ -76,7 +77,7 @@ export function pathwayDetailsFromComparison(response: PathwayComparisonWire): P
   );
 }
 
-export function SafPathwayComparisonTable({ spreadBase, pathways, selectedPathwayKey, pathwayDetails, sources, projectJetReference, assumed = false, reviewStatus, wrapSpread = false }: Props) {
+export function SafPathwayComparisonTable({ spreadBase, pathways, selectedPathwayKey, pathwayDetails, sources, projectJetReference, fx, assumed = false, reviewStatus, wrapSpread = false }: Props) {
   const economicsCopy = messagesFor('zh').saf_project_economics;
   const spreadLabel = economicsCopy[`spread_${spreadBase}`];
   const [spreadPrefix, spreadBracket] = splitSpreadLabel(spreadLabel);
@@ -100,6 +101,12 @@ export function SafPathwayComparisonTable({ spreadBase, pathways, selectedPathwa
     <div className="min-w-0">
       <div className="mb-3 space-y-2 text-xs text-muted">
         <p>{economicsCopy.external_model}</p>
+        {fx ? (
+          <p>
+            换算汇率{' '}
+            <FigureValue figure={fx} locale="zh" size="inline" />
+          </p>
+        ) : null}
         {projectJetReference?.value != null ? (
           <>
             <p>

@@ -4,6 +4,35 @@ import { assumed, derived, observed, type Figure } from '@/lib/figure';
 const DEFAULT_FETCH_TIMEOUT_MS = 2000;
 const PATHWAY_COST_SOURCE_ID = 'pathways-read-model';
 
+export type AnalysisFxWire = {
+  usd_per_eur: number;
+  status: 'live' | 'stale' | 'missing';
+  basis: 'observed' | 'assumption';
+  as_of: string | null;
+  source: string;
+};
+
+/**
+ * Sole converter from the analysis `fx` wire object to a Figure.
+ * Assumptions never carry an observation time; observed quotes do.
+ */
+export function analysisFxFigure(fx?: AnalysisFxWire | null): Figure | undefined {
+  if (!fx || !Number.isFinite(fx.usd_per_eur) || fx.usd_per_eur <= 0) return undefined;
+  const common = {
+    value: fx.usd_per_eur,
+    unit: 'USD/EUR',
+    sourceId: fx.source || 'ecb',
+    precision: 4
+  };
+  if (fx.basis === 'observed' && fx.as_of) {
+    return observed({ ...common, asOf: fx.as_of });
+  }
+  return assumed({
+    ...common,
+    method: 'ECB 汇率不可用，使用内置假设汇率'
+  });
+}
+
 /**
  * Pathway net-cost band carried as Figures (UI_CONTRACT.md §3).
  * Low/high are an uncertainty range — two independent Figures, not one pair.
@@ -168,6 +197,7 @@ export type PathwayComparisonResponse = {
   rows: PathwayComparisonRow[];
   carbon_sweep: PathwayCarbonSweepPoint[];
   signal: PathwayComparisonSignal;
+  fx?: AnalysisFxWire | null;
 };
 
 export type PathwaySourceView = {
@@ -188,6 +218,7 @@ export type PathwayComparisonViewModel = {
   rows: PathwayComparisonRow[];
   sourceByKey: Record<string, PathwaySourceView>;
   sweep: PathwayCarbonSweepPoint[];
+  fx?: Figure;
 };
 
 const SIGNAL_LABELS: Record<PathwayComparisonSignal, string> = {
@@ -235,7 +266,8 @@ export function mapComparisonToView(response: PathwayComparisonResponse): Pathwa
     signalLabel: signalLabel(response.signal),
     rows: response.rows,
     sourceByKey,
-    sweep: response.carbon_sweep
+    sweep: response.carbon_sweep,
+    fx: analysisFxFigure(response.fx)
   };
 }
 

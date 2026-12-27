@@ -1,5 +1,5 @@
 from app.schemas.analysis import AirlineDecisionAssessment, AirlineDecisionProbabilities
-from app.services.analysis.pathway_costs import get_pathway_cost
+from app.services.analysis.pathway_costs import EUR_TO_USD, get_pathway_cost
 
 
 def _clamp(value: float) -> float:
@@ -26,12 +26,13 @@ def compute_airline_decision(
     fare_pass_through_pct: float | None = None,
     labor_cost_impact_eur_m: float | None = None,
     extra_fuel_cost_eur_m: float | None = None,
+    usd_per_eur: float = EUR_TO_USD,
 ) -> AirlineDecisionAssessment:
     """Probability matrix driven by fuel/reserve stress and the SAF buyer premium.
 
     Optional LH-style inputs remain documented scenario parameters only.
     """
-    pathway = get_pathway_cost(pathway_key)
+    pathway = get_pathway_cost(pathway_key, usd_per_eur)
     scarcity = max(0.0, (6.0 - reserve_weeks) / 6.0)
     fuel_shock = max(0.0, (fossil_jet_usd_per_l - 1.0) / 0.8)
     saf_pull = max(0.0, min(1.0, (30.0 - saf_premium_pct) / 30.0))

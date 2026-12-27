@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
@@ -26,18 +27,20 @@ class TippingPointEngine:
     JET_PROXY_SLOPE = 0.0082
     JET_PROXY_INTERCEPT = 0.12
     CARBON_METRIC_KEY = "eu_ets_price_eur_per_t"
+    FX_METRIC_KEY = "usd_per_eur"
 
     def evaluate(self, now: datetime, db: Session) -> list[TippingEvent]:
         now_utc = self._as_utc(now)
         fossil_price = self._latest_fossil_price(db, now_utc)
         carbon_price = self._latest_carbon_price(db, now_utc)
-        if fossil_price is None or carbon_price is None:
+        usd_per_eur = self._latest_fx_rate(db, now_utc)
+        if fossil_price is None or carbon_price is None or usd_per_eur is None:
             return []
 
         events: list[TippingEvent] = []
         for pathway in self.PATHWAY_PRIORITY:
-            saf_cost, saf_cost_basis = saf_buyer_cost_usd_per_l(pathway)
-            saf_effective = saf_cost - carbon_credit_usd_per_l(carbon_price)
+            saf_cost, saf_cost_basis = saf_buyer_cost_usd_per_l(pathway, usd_per_eur)
+            saf_effective = saf_cost - carbon_credit_usd_per_l(carbon_price, usd_per_eur)
             gap = fossil_price - saf_effective
             event_type = self._event_type_for_gap(gap)
             if event_type is None:
@@ -63,6 +66,7 @@ class TippingPointEngine:
                         "jet_proxy_slope": self.JET_PROXY_SLOPE,
                         "jet_proxy_intercept": self.JET_PROXY_INTERCEPT,
                         "carbon_price_eur_per_t": round(float(carbon_price), 4),
+                        "usd_per_eur": round(float(usd_per_eur), 4),
                         "saf_cost_basis": saf_cost_basis,
                     },
                 )
@@ -130,14 +134,28 @@ class TippingPointEngine:
         ranked.sort()
         return ranked[0][1]
 
-    def _latest_carbon_price(self, db: Session, now: datetime) -> float | None:
+    def _latest_usable_metric(
+        self,
+        db: Session,
+        metric_key: str,
+        now: datetime,
+        *,
+        positive_only: bool = False,
+    ) -> float | None:
         latest = db.scalar(
             select(MarketSnapshot)
-            .where(MarketSnapshot.metric_key == self.CARBON_METRIC_KEY)
+            .where(MarketSnapshot.metric_key == metric_key)
             .order_by(MarketSnapshot.as_of.desc())
             .limit(1)
         )
-        if latest is None or float(latest.value) < 0:
+        if latest is None:
+            return None
+        value = float(latest.value)
+        if not math.isfinite(value):
+            return None
+        if positive_only and value <= 0:
+            return None
+        if not positive_only and value < 0:
             return None
 
         from app.services.market_quality import (
@@ -157,7 +175,13 @@ class TippingPointEngine:
         )
         if not usable_for_signal(quality, freshness):
             return None
-        return float(latest.value)
+        return value
+
+    def _latest_carbon_price(self, db: Session, now: datetime) -> float | None:
+        return self._latest_usable_metric(db, self.CARBON_METRIC_KEY, now)
+
+    def _latest_fx_rate(self, db: Session, now: datetime) -> float | None:
+        return self._latest_usable_metric(db, self.FX_METRIC_KEY, now, positive_only=True)
 
     def _seen_recent_event(
         self,

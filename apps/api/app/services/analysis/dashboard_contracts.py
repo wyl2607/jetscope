@@ -21,6 +21,7 @@ from app.services.analysis.saf_allowance import (
 )
 from app.services.analysis.saf_market import MARKET_REFERENCE_PATHWAY, latest_saf_market_reference
 from app.services.analysis.decision_matrix import compute_airline_decision
+from app.services.analysis.fx import AnalysisFx
 from app.services.analysis.pathway_costs import get_pathway_cost, list_pathway_costs
 from app.services.analysis.reserve_stress import get_eu_reserve_stress
 from app.services.bootstrap import utcnow
@@ -28,8 +29,13 @@ from app.services.bootstrap import utcnow
 _PATHWAY_ORDER = {"hefa": 0, "atj": 1, "ft": 2, "ptl": 3}
 
 
-def _effective_fossil_jet_usd_per_l(fossil_jet_usd_per_l: float, carbon_price_eur_per_t: float, blend_rate_pct: float) -> float:
-    carbon_cost_usd_per_l = (carbon_price_eur_per_t * EUR_TO_USD) * (FOSSIL_JET_EMISSIONS_KG_PER_L / 1000.0)
+def _effective_fossil_jet_usd_per_l(
+    fossil_jet_usd_per_l: float,
+    carbon_price_eur_per_t: float,
+    blend_rate_pct: float,
+    usd_per_eur: float = EUR_TO_USD,
+) -> float:
+    carbon_cost_usd_per_l = (carbon_price_eur_per_t * usd_per_eur) * (FOSSIL_JET_EMISSIONS_KG_PER_L / 1000.0)
     return fossil_jet_usd_per_l + carbon_cost_usd_per_l * (1.0 - blend_rate_pct / 100.0)
 
 
@@ -93,13 +99,15 @@ def _saf_market_premium_inputs(
     carbon_price_eur_per_t: float,
     allowance_rules: dict | None,
     allowance_mode: SafAllowanceMode,
+    usd_per_eur: float = EUR_TO_USD,
 ) -> tuple[float, float, float, float]:
     # Per litre, independent of blend: SAF is zero-rated, fossil jet carries its ETS cost.
-    fossil_with_ets = fossil_jet_usd_per_l + carbon_credit_usd_per_l(carbon_price_eur_per_t)
+    fossil_with_ets = fossil_jet_usd_per_l + carbon_credit_usd_per_l(carbon_price_eur_per_t, usd_per_eur)
     # The allowance covers a share of the gap left after that carbon incentive.
     allowance_pct = coverage_pct(allowance_rules, allowance_mode, MARKET_REFERENCE_PATHWAY)
-    support = allowance_support_usd_per_l(reference.saf_usd_per_l, fossil_with_ets, allowance_pct)
-    saf_usd_per_l = reference.saf_usd_per_l - support
+    reference_saf_usd_per_l = reference.saf_usd_per_l_at(usd_per_eur)
+    support = allowance_support_usd_per_l(reference_saf_usd_per_l, fossil_with_ets, allowance_pct)
+    saf_usd_per_l = reference_saf_usd_per_l - support
     return fossil_with_ets, saf_usd_per_l, support, allowance_pct
 
 
@@ -108,18 +116,20 @@ def _saf_market_check(
     carbon_price_eur_per_t: float,
     allowance_rules: dict | None = None,
     allowance_mode: SafAllowanceMode = "none",
+    usd_per_eur: float = EUR_TO_USD,
 ) -> SafMarketCheck | None:
     reference = latest_saf_market_reference()
     if reference is None:
         return None
     fossil_with_ets, saf_usd_per_l, support, allowance_pct = _saf_market_premium_inputs(
-        reference, fossil_jet_usd_per_l, carbon_price_eur_per_t, allowance_rules, allowance_mode
+        reference, fossil_jet_usd_per_l, carbon_price_eur_per_t, allowance_rules, allowance_mode, usd_per_eur
     )
+    reference_saf_usd_per_l = reference.saf_usd_per_l_at(usd_per_eur)
     statutory_pct = coverage_pct(allowance_rules, "statutory", MARKET_REFERENCE_PATHWAY) if allowance_rules else None
     statutory_premium = (
         _premium_pct(
-            reference.saf_usd_per_l
-            - allowance_support_usd_per_l(reference.saf_usd_per_l, fossil_with_ets, statutory_pct),
+            reference_saf_usd_per_l
+            - allowance_support_usd_per_l(reference_saf_usd_per_l, fossil_with_ets, statutory_pct),
             fossil_with_ets,
         )
         if statutory_pct is not None
@@ -135,7 +145,7 @@ def _saf_market_check(
         source_url=reference.source_url,
         pathway_key=MARKET_REFERENCE_PATHWAY,
         saf_eur_per_t=reference.saf_eur_per_t,
-        saf_usd_per_l=round(reference.saf_usd_per_l, 4),
+        saf_usd_per_l=round(reference_saf_usd_per_l, 4),
         fossil_with_ets_usd_per_l=round(fossil_with_ets, 4),
         premium_pct=round(_premium_pct(saf_usd_per_l, fossil_with_ets), 2),
         status=_status_with_allowance(fossil_with_ets, saf_usd_per_l, saf_usd_per_l, support),
@@ -173,12 +183,18 @@ def build_tipping_point_response(
     subsidy_usd_per_l: float,
     blend_rate_pct: float,
     saf_allowance: SafAllowanceMode = "none",
+    fx: AnalysisFx,
 ) -> TippingPointResponse:
-    effective_fossil = _effective_fossil_jet_usd_per_l(fossil_jet_usd_per_l, carbon_price_eur_per_t, blend_rate_pct)
+    usd_per_eur = fx.usd_per_eur
+    effective_fossil = _effective_fossil_jet_usd_per_l(
+        fossil_jet_usd_per_l, carbon_price_eur_per_t, blend_rate_pct, usd_per_eur
+    )
     allowance_rules = load_saf_allowance_rules()
     pathway_keys = [
         pathway.pathway_key
-        for pathway in sorted(list_pathway_costs(), key=lambda item: _PATHWAY_ORDER.get(item.pathway_key, 99))
+        for pathway in sorted(
+            list_pathway_costs(usd_per_eur), key=lambda item: _PATHWAY_ORDER.get(item.pathway_key, 99)
+        )
         if pathway.pathway_key in _PATHWAY_ORDER
     ]
     pathways = [
@@ -189,6 +205,7 @@ def build_tipping_point_response(
                 subsidy_usd_per_l=subsidy_usd_per_l,
                 blend_rate_pct=blend_rate_pct,
                 pathway_key=pathway_key,
+                usd_per_eur=usd_per_eur,
             ),
             effective_fossil_jet_usd_per_l=effective_fossil,
             allowance_rules=allowance_rules,
@@ -197,7 +214,9 @@ def build_tipping_point_response(
         for pathway_key in pathway_keys
     ]
 
-    market_check = _saf_market_check(fossil_jet_usd_per_l, carbon_price_eur_per_t, allowance_rules, saf_allowance)
+    market_check = _saf_market_check(
+        fossil_jet_usd_per_l, carbon_price_eur_per_t, allowance_rules, saf_allowance, usd_per_eur
+    )
     if market_check is not None:
         # What airlines actually pay decides the headline; production-cost bands
         # stay in `pathways` as the investment view.
@@ -228,6 +247,7 @@ def build_tipping_point_response(
         saf_allowance=_saf_allowance_basis(allowance_rules),
         signal=signal,
         signal_basis=signal_basis,
+        fx=fx,
     )
 
 
@@ -250,28 +270,32 @@ def build_airline_decision_response(
     labor_cost_impact_eur_m: float | None = None,
     extra_fuel_cost_eur_m: float | None = None,
     saf_allowance: SafAllowanceMode = "none",
+    fx: AnalysisFx,
 ) -> AirlineDecisionResponse:
-    pathway = get_pathway_cost(pathway_key)
+    usd_per_eur = fx.usd_per_eur
+    pathway = get_pathway_cost(pathway_key, usd_per_eur)
     allowance_rules = load_saf_allowance_rules()
     reference = latest_saf_market_reference()
     reference_is_stale = reference is not None and is_pathway_source_stale(
         reference.published_at.isoformat(), "annual"
     )
     market_check = (
-        _saf_market_check(fossil_jet_usd_per_l, carbon_price_eur_per_t, allowance_rules, saf_allowance)
+        _saf_market_check(
+            fossil_jet_usd_per_l, carbon_price_eur_per_t, allowance_rules, saf_allowance, usd_per_eur
+        )
         if pathway.pathway_key == MARKET_REFERENCE_PATHWAY and not reference_is_stale
         else None
     )
     if market_check is not None:
         fossil_with_ets, saf_usd_per_l, _, _ = _saf_market_premium_inputs(
-            reference, fossil_jet_usd_per_l, carbon_price_eur_per_t, allowance_rules, saf_allowance
+            reference, fossil_jet_usd_per_l, carbon_price_eur_per_t, allowance_rules, saf_allowance, usd_per_eur
         )
         saf_premium_pct = _premium_pct(saf_usd_per_l, fossil_with_ets)
         saf_premium_basis = "market_reference"
         saf_reference_period = market_check.period
         saf_allowance_coverage_pct = market_check.allowance_coverage_pct
     else:
-        fossil_with_ets = fossil_jet_usd_per_l + carbon_credit_usd_per_l(carbon_price_eur_per_t)
+        fossil_with_ets = fossil_jet_usd_per_l + carbon_credit_usd_per_l(carbon_price_eur_per_t, usd_per_eur)
         saf_allowance_coverage_pct = coverage_pct(allowance_rules, saf_allowance, pathway.pathway_key)
         saf_usd_per_l = pathway.min_usd_per_l - allowance_support_usd_per_l(
             pathway.min_usd_per_l, fossil_with_ets, saf_allowance_coverage_pct
@@ -288,6 +312,7 @@ def build_airline_decision_response(
         fare_pass_through_pct=fare_pass_through_pct,
         labor_cost_impact_eur_m=labor_cost_impact_eur_m,
         extra_fuel_cost_eur_m=extra_fuel_cost_eur_m,
+        usd_per_eur=usd_per_eur,
     )
     return AirlineDecisionResponse(
         generated_at=utcnow(),
@@ -311,6 +336,7 @@ def build_airline_decision_response(
         labor_cost_impact_eur_m=assessment.labor_cost_impact_eur_m,
         extra_fuel_cost_eur_m=assessment.extra_fuel_cost_eur_m,
         residual_fuel_cost_exposure=assessment.residual_fuel_cost_exposure,
+        fx=fx,
     )
 
 
@@ -348,6 +374,7 @@ def build_pathway_comparison_response(
     carbon_sweep_min: float = 0.0,
     carbon_sweep_max: float | None = None,
     carbon_sweep_step: float = 10.0,
+    fx: AnalysisFx,
 ):
     """Build the SAF pathway comparison contract.
 
@@ -370,11 +397,13 @@ def build_pathway_comparison_response(
     from app.services.analysis.pathway_costs import carbon_price_sweep, compare_pathways
     from app.services.analysis.pathway_sources import get_pathway_source
 
+    usd_per_eur = fx.usd_per_eur
     raw_rows = compare_pathways(
         fossil_jet_usd_per_l=fossil_jet_usd_per_l,
         carbon_price_eur_per_t=carbon_price_eur_per_t,
         subsidy_usd_per_l=subsidy_usd_per_l,
         blend_rate_pct=blend_rate_pct,
+        usd_per_eur=usd_per_eur,
     )
     rows = [
         PathwayComparisonRow(source=PathwaySourceMeta(**get_pathway_source(row["pathway_key"])), **row)
@@ -390,6 +419,7 @@ def build_pathway_comparison_response(
             step=carbon_sweep_step,
             subsidy_usd_per_l=subsidy_usd_per_l,
             blend_rate_pct=blend_rate_pct,
+            usd_per_eur=usd_per_eur,
         ):
             sweep.append(
                 PathwayCarbonSweepPoint(
@@ -412,6 +442,7 @@ def build_pathway_comparison_response(
         rows=rows,
         carbon_sweep=sweep,
         signal=signal,
+        fx=fx,
     )
 
 

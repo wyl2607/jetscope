@@ -26,6 +26,7 @@ def eu_ets_pressure_curve(
     eu_ets_min: float = 0.0,
     eu_ets_max: float = 200.0,
     eu_ets_step: float = 10.0,
+    usd_per_eur: float = EUR_TO_USD,
 ) -> list[dict]:
     if eu_ets_step <= 0:
         raise ValueError("eu_ets_step must be > 0")
@@ -36,7 +37,7 @@ def eu_ets_pressure_curve(
     points: list[dict] = []
     ets = eu_ets_min
     while ets <= eu_ets_max + 1e-9:
-        carbon_cost = ets * EUR_TO_USD * (FOSSIL_JET_EMISSIONS_KG_PER_L / 1000.0) * fossil_share
+        carbon_cost = ets * usd_per_eur * (FOSSIL_JET_EMISSIONS_KG_PER_L / 1000.0) * fossil_share
         effective = fossil_jet_usd_per_l + carbon_cost
         _ensure_finite(carbon_cost, label="carbon_cost_usd_per_l")
         _ensure_finite(effective, label="effective_fossil_jet_usd_per_l")

@@ -11,6 +11,16 @@ from app.schemas.analysis import (
 )
 from app.schemas.reserves import ReserveStressResponse
 from app.services.analysis import dashboard_contracts as contracts
+from app.services.analysis.fx import AnalysisFx
+
+
+_FX = AnalysisFx(
+    usd_per_eur=contracts.EUR_TO_USD,
+    status="missing",
+    basis="assumption",
+    as_of=None,
+    source="test fallback",
+)
 
 
 def _pathway(pathway_key: str, name: str, low: float, high: float) -> PathwayCostBand:
@@ -48,7 +58,7 @@ def _stub_offtake_dominated_decision(monkeypatch, pathway: PathwayCostBand) -> d
             saf_premium_pct=kwargs["saf_premium_pct"],
         )
 
-    monkeypatch.setattr(contracts, "get_pathway_cost", lambda pathway_key: pathway)
+    monkeypatch.setattr(contracts, "get_pathway_cost", lambda pathway_key, usd_per_eur=contracts.EUR_TO_USD: pathway)
     monkeypatch.setattr(contracts, "compute_airline_decision", fake_compute_airline_decision)
     monkeypatch.setattr(contracts, "utcnow", lambda: datetime(2030, 1, 1, tzinfo=UTC))
     return seen_kwargs
@@ -117,7 +127,7 @@ def test_tipping_point_response_orders_known_pathways_and_sets_advantaged_signal
     ptl = _pathway("ptl", "Power-to-Liquid", 2.00, 2.20)
     unknown = _pathway("unknown", "Unknown", 0.50, 0.60)
 
-    monkeypatch.setattr(contracts, "list_pathway_costs", lambda: [ptl, unknown, hefa])
+    monkeypatch.setattr(contracts, "list_pathway_costs", lambda usd_per_eur=contracts.EUR_TO_USD: [ptl, unknown, hefa])
     monkeypatch.setattr(contracts, "latest_saf_market_reference", lambda: None)
 
     def fake_compute_tipping_point(**kwargs):
@@ -140,7 +150,7 @@ def test_tipping_point_response_orders_known_pathways_and_sets_advantaged_signal
     generated_at = datetime(2030, 1, 2, 3, 4, 5, tzinfo=UTC)
     monkeypatch.setattr(contracts, "utcnow", lambda: generated_at)
 
-    response = contracts.build_tipping_point_response(
+    response = contracts.build_tipping_point_response(fx=_FX, 
         fossil_jet_usd_per_l=1.0,
         carbon_price_eur_per_t=0.0,
         subsidy_usd_per_l=0.0,
@@ -159,7 +169,7 @@ def test_tipping_point_response_orders_known_pathways_and_sets_advantaged_signal
 def test_market_reference_decides_the_headline_over_production_bands() -> None:
     # Production 2026-09-23 inputs: EU jet proxy 0.877 USD/L, EUA 85.53 EUR/t.
     # Production bands alone returned switch_window_opening (HEFA "inflection").
-    response = contracts.build_tipping_point_response(
+    response = contracts.build_tipping_point_response(fx=_FX, 
         fossil_jet_usd_per_l=0.877,
         carbon_price_eur_per_t=85.53,
         subsidy_usd_per_l=0.0,
@@ -183,13 +193,13 @@ def test_airline_decision_response_uses_market_reference_for_hefa_and_production
     market_check = contracts._saf_market_check(fossil_jet_usd_per_l, carbon_price_eur_per_t)
     assert market_check is not None
 
-    hefa = contracts.build_airline_decision_response(
+    hefa = contracts.build_airline_decision_response(fx=_FX, 
         fossil_jet_usd_per_l=fossil_jet_usd_per_l,
         reserve_weeks=6.0,
         carbon_price_eur_per_t=carbon_price_eur_per_t,
         pathway_key="hefa",
     )
-    atj = contracts.build_airline_decision_response(
+    atj = contracts.build_airline_decision_response(fx=_FX, 
         fossil_jet_usd_per_l=fossil_jet_usd_per_l,
         reserve_weeks=6.0,
         carbon_price_eur_per_t=carbon_price_eur_per_t,
@@ -227,7 +237,7 @@ def test_airline_decision_response_expires_market_reference_after_400_days(
         lambda: replace(reference, published_at=published_at),
     )
 
-    response = contracts.build_airline_decision_response(
+    response = contracts.build_airline_decision_response(fx=_FX, 
         fossil_jet_usd_per_l=0.877,
         reserve_weeks=6.0,
         carbon_price_eur_per_t=85.53,
@@ -248,8 +258,8 @@ def test_airline_decision_applies_statutory_allowance_to_market_reference() -> N
         carbon_price_eur_per_t=85.53,
         pathway_key="hefa",
     )
-    none = contracts.build_airline_decision_response(**kwargs)
-    statutory = contracts.build_airline_decision_response(**kwargs, saf_allowance="statutory")
+    none = contracts.build_airline_decision_response(fx=_FX, **kwargs)
+    statutory = contracts.build_airline_decision_response(fx=_FX, **kwargs, saf_allowance="statutory")
 
     assert none.saf_premium_basis == "market_reference"
     assert statutory.saf_premium_basis == "market_reference"
@@ -265,8 +275,8 @@ def test_airline_decision_applies_statutory_allowance_to_production_cost() -> No
         carbon_price_eur_per_t=85.53,
         pathway_key="atj",
     )
-    none = contracts.build_airline_decision_response(**kwargs)
-    statutory = contracts.build_airline_decision_response(**kwargs, saf_allowance="statutory")
+    none = contracts.build_airline_decision_response(fx=_FX, **kwargs)
+    statutory = contracts.build_airline_decision_response(fx=_FX, **kwargs, saf_allowance="statutory")
 
     assert none.saf_premium_basis == "production_cost"
     assert statutory.saf_premium_basis == "production_cost"
@@ -281,8 +291,8 @@ def test_airline_decision_none_allowance_matches_the_default() -> None:
         carbon_price_eur_per_t=85.53,
         pathway_key="atj",
     )
-    default = contracts.build_airline_decision_response(**kwargs)
-    explicit_none = contracts.build_airline_decision_response(**kwargs, saf_allowance="none")
+    default = contracts.build_airline_decision_response(fx=_FX, **kwargs)
+    explicit_none = contracts.build_airline_decision_response(fx=_FX, **kwargs, saf_allowance="none")
 
     assert explicit_none.saf_premium_pct == default.saf_premium_pct
     assert explicit_none.saf_allowance_coverage_pct == 0.0
@@ -295,8 +305,8 @@ def test_airline_decision_allowance_is_zero_when_saf_already_cheaper() -> None:
         carbon_price_eur_per_t=0.0,
         pathway_key="atj",
     )
-    none = contracts.build_airline_decision_response(**kwargs)
-    statutory = contracts.build_airline_decision_response(**kwargs, saf_allowance="statutory")
+    none = contracts.build_airline_decision_response(fx=_FX, **kwargs)
+    statutory = contracts.build_airline_decision_response(fx=_FX, **kwargs, saf_allowance="statutory")
 
     assert statutory.saf_allowance_coverage_pct == 50.0
     assert statutory.saf_premium_pct == none.saf_premium_pct
@@ -309,13 +319,13 @@ def test_airline_decision_response_normalizes_hefa_pathway_key() -> None:
     market_check = contracts._saf_market_check(fossil_jet_usd_per_l, carbon_price_eur_per_t)
     assert market_check is not None
 
-    normalized = contracts.build_airline_decision_response(
+    normalized = contracts.build_airline_decision_response(fx=_FX, 
         fossil_jet_usd_per_l=fossil_jet_usd_per_l,
         reserve_weeks=6.0,
         carbon_price_eur_per_t=carbon_price_eur_per_t,
         pathway_key="hefa",
     )
-    uppercase = contracts.build_airline_decision_response(
+    uppercase = contracts.build_airline_decision_response(fx=_FX, 
         fossil_jet_usd_per_l=fossil_jet_usd_per_l,
         reserve_weeks=6.0,
         carbon_price_eur_per_t=carbon_price_eur_per_t,
@@ -338,7 +348,7 @@ def test_high_hefa_premium_blocks_switch_signal_even_when_offtake_dominates(monk
     )
     seen_pathway_keys: list[str] = []
 
-    def fake_get_pathway_cost(pathway_key: str):
+    def fake_get_pathway_cost(pathway_key: str, usd_per_eur: float = contracts.EUR_TO_USD):
         seen_pathway_keys.append(pathway_key)
         return pathway
 
@@ -358,7 +368,7 @@ def test_high_hefa_premium_blocks_switch_signal_even_when_offtake_dominates(monk
     monkeypatch.setattr(contracts, "compute_airline_decision", fake_compute_airline_decision)
     monkeypatch.setattr(contracts, "utcnow", lambda: datetime(2030, 1, 1, tzinfo=UTC))
 
-    response = contracts.build_airline_decision_response(
+    response = contracts.build_airline_decision_response(fx=_FX, 
         fossil_jet_usd_per_l=0.877,
         reserve_weeks=6.0,
         carbon_price_eur_per_t=85.53,
@@ -379,7 +389,7 @@ def test_airline_decision_signal_uses_unrounded_premium_above_15pct(monkeypatch)
     pathway = _pathway("atj", "ATJ", 1.15004, 1.5)
     seen_kwargs = _stub_offtake_dominated_decision(monkeypatch, pathway)
 
-    response = contracts.build_airline_decision_response(
+    response = contracts.build_airline_decision_response(fx=_FX, 
         fossil_jet_usd_per_l=1.0,
         reserve_weeks=6.0,
         carbon_price_eur_per_t=0.0,
@@ -396,7 +406,7 @@ def test_airline_decision_signal_uses_unrounded_premium_below_15pct(monkeypatch)
     pathway = _pathway("atj", "ATJ", 1.14996, 1.5)
     seen_kwargs = _stub_offtake_dominated_decision(monkeypatch, pathway)
 
-    response = contracts.build_airline_decision_response(
+    response = contracts.build_airline_decision_response(fx=_FX, 
         fossil_jet_usd_per_l=1.0,
         reserve_weeks=6.0,
         carbon_price_eur_per_t=0.0,
@@ -412,7 +422,7 @@ def test_airline_decision_switch_signal_is_inclusive_at_exact_15pct(monkeypatch)
     pathway = _pathway("atj", "ATJ", 1.15, 1.5)
     seen_kwargs = _stub_offtake_dominated_decision(monkeypatch, pathway)
 
-    response = contracts.build_airline_decision_response(
+    response = contracts.build_airline_decision_response(fx=_FX, 
         fossil_jet_usd_per_l=1.0,
         reserve_weeks=6.0,
         carbon_price_eur_per_t=0.0,
@@ -506,7 +516,7 @@ def test_pathway_comparison_response_attaches_sources_sweep_and_signal(monkeypat
     )
     monkeypatch.setattr(contracts, "utcnow", lambda: datetime(2030, 1, 1, tzinfo=UTC))
 
-    response = contracts.build_pathway_comparison_response(
+    response = contracts.build_pathway_comparison_response(fx=_FX, 
         fossil_jet_usd_per_l=1.0,
         carbon_price_eur_per_t=10.0,
         carbon_sweep_min=0.0,
@@ -523,7 +533,7 @@ def test_pathway_comparison_response_attaches_sources_sweep_and_signal(monkeypat
 
 def _live_inputs(**kwargs):
     # Production 2026-09-23 16:30Z: EU jet proxy 1.092 USD/L, EUA 70 EUR/t.
-    return contracts.build_tipping_point_response(
+    return contracts.build_tipping_point_response(fx=_FX, 
         fossil_jet_usd_per_l=1.092, carbon_price_eur_per_t=70.0, subsidy_usd_per_l=0.0, blend_rate_pct=0.0, **kwargs
     )
 

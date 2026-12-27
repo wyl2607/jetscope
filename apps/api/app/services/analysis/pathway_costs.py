@@ -1,5 +1,6 @@
 import json
 import math
+from functools import lru_cache
 
 from app.schemas.analysis import PathwayCostBand
 from app.services.curated_events import curated_dir
@@ -32,11 +33,12 @@ def load_easa_reference_prices() -> dict:
         return json.load(handle)
 
 
-def eur_per_t_to_usd_per_l(eur_per_t: float) -> float:
-    return eur_per_t / JET_LITRES_PER_TONNE * EUR_TO_USD
+def eur_per_t_to_usd_per_l(eur_per_t: float, usd_per_eur: float = EUR_TO_USD) -> float:
+    return eur_per_t / JET_LITRES_PER_TONNE * usd_per_eur
 
 
-def _easa_bands() -> dict[str, PathwayCostBand]:
+@lru_cache(maxsize=None)
+def _easa_bands(usd_per_eur: float = EUR_TO_USD) -> dict[str, PathwayCostBand]:
     reference = load_easa_reference_prices()
     bands: dict[str, PathwayCostBand] = {}
     for pathway_key, (name, carbon_reduction_pct, maturity_level) in _PATHWAY_PROFILE.items():
@@ -45,51 +47,56 @@ def _easa_bands() -> dict[str, PathwayCostBand]:
         bands[pathway_key] = PathwayCostBand(
             pathway_key=pathway_key,
             name=name,
-            min_usd_per_l=round(eur_per_t_to_usd_per_l(subcategory.get("low_eur_per_t", average)), 4),
-            max_usd_per_l=round(eur_per_t_to_usd_per_l(subcategory.get("high_eur_per_t", average)), 4),
-            midpoint_usd_per_l=round(eur_per_t_to_usd_per_l(average), 4),
+            min_usd_per_l=round(eur_per_t_to_usd_per_l(subcategory.get("low_eur_per_t", average), usd_per_eur), 4),
+            max_usd_per_l=round(eur_per_t_to_usd_per_l(subcategory.get("high_eur_per_t", average), usd_per_eur), 4),
+            midpoint_usd_per_l=round(eur_per_t_to_usd_per_l(average, usd_per_eur), 4),
             carbon_reduction_pct=carbon_reduction_pct,
             maturity_level=maturity_level,
         )
     return bands
 
 
+_FOSSIL_JET_CRISIS = PathwayCostBand(
+    pathway_key="fossil_jet_crisis",
+    name="Fossil Jet (Crisis Range)",
+    min_usd_per_l=1.1,
+    max_usd_per_l=1.5,
+    midpoint_usd_per_l=1.3,
+    carbon_reduction_pct=0.0,
+    maturity_level="incumbent",
+)
+
 PATHWAY_COSTS: dict[str, PathwayCostBand] = {
-    **_easa_bands(),
-    "fossil_jet_crisis": PathwayCostBand(
-        pathway_key="fossil_jet_crisis",
-        name="Fossil Jet (Crisis Range)",
-        min_usd_per_l=1.1,
-        max_usd_per_l=1.5,
-        midpoint_usd_per_l=1.3,
-        carbon_reduction_pct=0.0,
-        maturity_level="incumbent",
-    ),
+    **_easa_bands(EUR_TO_USD),
+    "fossil_jet_crisis": _FOSSIL_JET_CRISIS,
 }
 
 
 DEFAULT_ANALYSIS_PATHWAY_KEY = "hefa"
 
 
-def list_pathway_costs() -> list[PathwayCostBand]:
-    return list(PATHWAY_COSTS.values())
+def list_pathway_costs(usd_per_eur: float = EUR_TO_USD) -> list[PathwayCostBand]:
+    return [*_easa_bands(usd_per_eur).values(), _FOSSIL_JET_CRISIS]
 
 
-def get_pathway_cost(pathway_key: str) -> PathwayCostBand:
+def get_pathway_cost(pathway_key: str, usd_per_eur: float = EUR_TO_USD) -> PathwayCostBand:
     normalized_key = pathway_key.strip().lower()
-    if normalized_key not in PATHWAY_COSTS:
+    if normalized_key == "fossil_jet_crisis":
+        return _FOSSIL_JET_CRISIS
+    bands = _easa_bands(usd_per_eur)
+    if normalized_key not in bands:
         raise KeyError(pathway_key)
-    return PATHWAY_COSTS[normalized_key]
+    return bands[normalized_key]
 
 
-def carbon_credit_usd_per_l(carbon_price_eur_per_t: float) -> float:
+def carbon_credit_usd_per_l(carbon_price_eur_per_t: float, usd_per_eur: float = EUR_TO_USD) -> float:
     """EU ETS value of one litre of SAF instead of fossil jet.
 
     Eligible SAF is zero-rated under the EU ETS, so each litre avoids the
     allowances for the full combustion factor. The pathway's lifecycle
     reduction (carbon_reduction_pct) is an LCA figure and carries no ETS value.
     """
-    return carbon_price_eur_per_t * EUR_TO_USD * (FOSSIL_JET_EMISSIONS_KG_PER_L / 1000.0)
+    return carbon_price_eur_per_t * usd_per_eur * (FOSSIL_JET_EMISSIONS_KG_PER_L / 1000.0)
 
 
 def effective_saf_cost(
@@ -98,9 +105,10 @@ def effective_saf_cost(
     carbon_price_eur_per_t: float = 0.0,
     subsidy_usd_per_l: float = 0.0,
     blend_rate_pct: float = 100.0,
+    usd_per_eur: float = EUR_TO_USD,
 ) -> float:
-    pathway = get_pathway_cost(pathway_key)
-    carbon_credit = carbon_credit_usd_per_l(carbon_price_eur_per_t)
+    pathway = get_pathway_cost(pathway_key, usd_per_eur)
+    carbon_credit = carbon_credit_usd_per_l(carbon_price_eur_per_t, usd_per_eur)
     effective_support = (subsidy_usd_per_l + carbon_credit) * (blend_rate_pct / 100.0)
     return pathway.midpoint_usd_per_l - effective_support
 
@@ -116,18 +124,18 @@ def compare_pathways(
     carbon_price_eur_per_t: float = 0.0,
     subsidy_usd_per_l: float = 0.0,
     blend_rate_pct: float = 100.0,
+    usd_per_eur: float = EUR_TO_USD,
 ) -> list[dict]:
     comparisons: list[dict] = []
 
-    for pathway_key, pathway in PATHWAY_COSTS.items():
-        if pathway_key == "fossil_jet_crisis":
-            continue
+    for pathway_key, pathway in _easa_bands(usd_per_eur).items():
 
         effective_cost = effective_saf_cost(
             pathway_key,
             carbon_price_eur_per_t=carbon_price_eur_per_t,
             subsidy_usd_per_l=subsidy_usd_per_l,
             blend_rate_pct=blend_rate_pct,
+            usd_per_eur=usd_per_eur,
         )
         gap_vs_fossil = effective_cost - fossil_jet_usd_per_l
         spread_pct: float | None
@@ -179,6 +187,7 @@ def carbon_price_sweep(
     step: float,
     subsidy_usd_per_l: float = 0.0,
     blend_rate_pct: float = 100.0,
+    usd_per_eur: float = EUR_TO_USD,
 ) -> list[dict]:
     if step <= 0:
         raise ValueError("step must be > 0")
@@ -190,15 +199,13 @@ def carbon_price_sweep(
 
     while carbon_price <= carbon_max:
         pathways = []
-        for pathway_key in PATHWAY_COSTS:
-            if pathway_key == "fossil_jet_crisis":
-                continue
-
+        for pathway_key in _easa_bands(usd_per_eur):
             effective_cost = effective_saf_cost(
                 pathway_key,
                 carbon_price_eur_per_t=carbon_price,
                 subsidy_usd_per_l=subsidy_usd_per_l,
                 blend_rate_pct=blend_rate_pct,
+                usd_per_eur=usd_per_eur,
             )
             _ensure_finite(effective_cost, label="effective_saf_cost_usd_per_l")
             _ensure_finite(effective_cost - fossil_jet_usd_per_l, label="gap_vs_fossil_usd_per_l")

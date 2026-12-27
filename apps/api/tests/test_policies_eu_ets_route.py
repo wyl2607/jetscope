@@ -1,15 +1,33 @@
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
 from app.api.router import api_router
+from app.db.base import Base
+from app.db.session import get_db
 
 
 @pytest.fixture
 def client():
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, future=True)
+
     app = FastAPI(title="eu-ets-pressure-test")
     app.include_router(api_router, prefix="/v1")
-    return TestClient(app)
+
+    def _override_db():
+        with SessionLocal() as db:
+            yield db
+
+    app.dependency_overrides[get_db] = _override_db
+    try:
+        yield TestClient(app)
+    finally:
+        engine.dispose()
 
 
 def test_happy_path(client):

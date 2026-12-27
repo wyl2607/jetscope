@@ -1,5 +1,11 @@
 import { buildApiUrl } from '@/lib/api-config';
-import { toPathwayCostRow, type PathwayCostRow } from '@/lib/pathways-read-model';
+import type { Figure } from '@/lib/figure';
+import {
+  analysisFxFigure,
+  toPathwayCostRow,
+  type AnalysisFxWire,
+  type PathwayCostRow
+} from '@/lib/pathways-read-model';
 
 const DEFAULT_FETCH_TIMEOUT_MS = 2000;
 
@@ -99,6 +105,7 @@ export type TippingPointReadModel = {
     blendRatePct: number | null;
   };
   pathways: PathwayCostRow[];
+  fx?: Figure;
 };
 
 export type ReadinessTippingPointResponse = TippingPointResponse;
@@ -138,6 +145,7 @@ export type TippingPointResponse = {
   saf_allowance?: SafAllowanceBasis | null;
   signal: string;
   signal_basis?: 'market_reference' | 'production_cost';
+  fx?: AnalysisFxWire | null;
 };
 
 // Dated SAF purchase price vs fossil jet plus its EU ETS cost (API SafMarketCheck).
@@ -190,6 +198,7 @@ export type AirlineDecisionResponse = {
   labor_cost_impact_eur_m?: number | null;
   extra_fuel_cost_eur_m?: number | null;
   residual_fuel_cost_exposure?: number | null;
+  fx?: AnalysisFxWire | null;
 };
 
 export type MarketHistoryMetric = {
@@ -344,6 +353,7 @@ export function toTippingPointReadModel(
       blendRatePct: finiteNumberOrNull(response.inputs?.blend_rate_pct),
     },
     pathways: (response.pathways ?? []).map((row) => toPathwayCostRow(row, pathwayOpts)),
+    fx: analysisFxFigure(response.fx)
   };
 }
 
