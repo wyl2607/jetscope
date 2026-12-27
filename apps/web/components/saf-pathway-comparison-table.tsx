@@ -17,6 +17,8 @@ type Props = {
   sources?: Record<string, PathwaySourceView>;
   projectJetReference?: Figure;
   assumed?: boolean;
+  reviewStatus?: string;
+  wrapSpread?: boolean;
 };
 
 export type PathwayDetailsByKey = Record<
@@ -74,7 +76,7 @@ export function pathwayDetailsFromComparison(response: PathwayComparisonWire): P
   );
 }
 
-export function SafPathwayComparisonTable({ spreadBase, pathways, selectedPathwayKey, pathwayDetails, sources, projectJetReference, assumed = false }: Props) {
+export function SafPathwayComparisonTable({ spreadBase, pathways, selectedPathwayKey, pathwayDetails, sources, projectJetReference, assumed = false, reviewStatus, wrapSpread = false }: Props) {
   const economicsCopy = messagesFor('zh').saf_project_economics;
   const spreadLabel = economicsCopy[`spread_${spreadBase}`];
   const [spreadPrefix, spreadBracket] = splitSpreadLabel(spreadLabel);
@@ -132,7 +134,7 @@ export function SafPathwayComparisonTable({ spreadBase, pathways, selectedPathwa
               const economicsHref = esgSafEconomicsHref(pathway.pathway_key, projectJetReference);
               const rowClass = isSelected ? 'bg-accent-soft ring-1 ring-accent' : '';
               const statusColor =
-                assumed
+                assumed || reviewStatus
                   ? 'text-warning'
                   : pathway.status === 'competitive'
                   ? 'text-success'
@@ -164,15 +166,13 @@ export function SafPathwayComparisonTable({ spreadBase, pathways, selectedPathwa
                   <td className="whitespace-nowrap py-3 pr-4">
                     {details ? maturityLabels[details.maturityLevel] ?? details.maturityLevel : '无数据'}
                   </td>
-                  <td className={`py-3 pr-4 font-medium ${statusColor}`}>{assumed ? '需复核（含假设输入）' : pathway.status}</td>
-                  <td className="whitespace-nowrap py-3 pr-4 tabular-nums">
+                  <td className={`py-3 pr-4 font-medium ${statusColor}`}>{reviewStatus ?? (assumed ? '需复核（含假设输入）' : pathway.status)}</td>
+                  <td className={`py-3 pr-4 tabular-nums ${wrapSpread ? '' : 'whitespace-nowrap'}`}>
+                    <span className="whitespace-nowrap">{formatFigure(pathway.spreadLow)}</span>
                     {pathway.spreadLow.value !== pathway.spreadHigh.value ? (
-                      <>
-                        {formatFigure(pathway.spreadLow)} 至 {formatFigure(pathway.spreadHigh)}{assumed ? '（假设）' : ''}
-                      </>
-                    ) : (
-                      `${formatFigure(pathway.spreadLow)}${assumed ? '（假设）' : ''}`
-                    )}
+                      <>{' 至 '}<span className="whitespace-nowrap">{formatFigure(pathway.spreadHigh)}</span></>
+                    ) : null}
+                    {assumed ? <><wbr /><span className="whitespace-nowrap">（假设）</span></> : null}
                   </td>
                   {showSources ? (
                     <td className="py-3 pr-4">

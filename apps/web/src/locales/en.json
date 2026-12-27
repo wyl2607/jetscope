@@ -168,6 +168,10 @@
     "limitation_research_disabled": "Research signals are derived evidence, not direct market observations."
   },
   "dashboard": {
+    "pathways_carbon_review": "Review required (carbon price expired)",
+    "pathways_carbon_review_undated": "Review required (carbon price date unknown)",
+    "pathways_carbon_expired": "Carbon auction price from {date}: {value} EUR/t, expired; review the verdict.",
+    "pathways_carbon_undated": "The carbon price has no date that can be checked; review the verdict.",
     "market_price": "SAF Market Price",
     "carbon_intensity": "Carbon Intensity",
     "germany_premium": "Germany Premium",
@@ -1014,6 +1018,8 @@
     }
   },
   "scenarios": {
+    "carbon_auction_substitute": "Carbon uses the last auction price of {value} EUR/t ({date}, treated as an assumption)",
+    "carbon_auction_note": "Last auction price · {date}",
     "analysis_unavailable": "Analysis result temporarily unavailable",
     "meta_title": "Scenario Workbench",
     "meta_description": "English JetScope scenario review surface for saved assumptions, market context, risk signals, and protected write boundaries.",

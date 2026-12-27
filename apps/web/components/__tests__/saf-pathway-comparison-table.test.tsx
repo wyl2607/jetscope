@@ -72,7 +72,34 @@ describe('SafPathwayComparisonTable', () => {
     expect(header).toHaveClass('whitespace-normal');
     expect(header.querySelector('span')).toHaveClass('block', 'whitespace-nowrap');
     expect(header.closest('table')?.parentElement).toHaveClass('overflow-x-auto');
-    expect(screen.getByText('10.0% 至 20.0%').closest('td')).toHaveClass('whitespace-nowrap');
+    const cell = screen.getByText('10.0%').closest('td')!;
+    expect(cell).toHaveClass('whitespace-nowrap');
+    expect(screen.getByText('10.0%')).toHaveClass('whitespace-nowrap');
+    expect(screen.getByText('20.0%')).toHaveClass('whitespace-nowrap');
+  });
+
+  it('allows scenario spreads to wrap between numbers and before the assumption marker', () => {
+    render(<SafPathwayComparisonTable spreadBase="with_carbon" selectedPathwayKey="hefa" pathways={[hefaFixture]} pathwayDetails={{}} assumed wrapSpread />);
+    const cell = screen.getByText('10.0%').closest('td')!;
+    expect(cell).not.toHaveClass('whitespace-nowrap');
+    expect(screen.getByText('10.0%')).toHaveClass('whitespace-nowrap');
+    expect(screen.getByText('20.0%')).toHaveClass('whitespace-nowrap');
+    expect(screen.getByText('（假设）')).toHaveClass('whitespace-nowrap');
+    expect(cell.querySelector('wbr')).toBeInTheDocument();
+  });
+
+  it('overrides only the verdict with warning text', () => {
+    const { rerender } = render(<SafPathwayComparisonTable spreadBase="spot" selectedPathwayKey="hefa" pathways={[{ ...hefaFixture, status: 'competitive' }]} pathwayDetails={{}} reviewStatus="需复核（碳价已过期）" />);
+    expect(screen.getByText('需复核（碳价已过期）')).toHaveClass('text-warning');
+    expect(screen.queryByText('competitive')).toBeNull();
+    const costBefore = screen.getByText('1.80 USD/L').closest('td')!.innerHTML;
+    const spreadBefore = screen.getByText('10.0%').closest('td')!.innerHTML;
+    expect(screen.getByText('10.0%').closest('td')).toHaveTextContent('10.0% 至 20.0%');
+    expect(screen.getByText('10.0%').closest('td')).not.toHaveTextContent('（假设）');
+    rerender(<SafPathwayComparisonTable spreadBase="spot" selectedPathwayKey="hefa" pathways={[{ ...hefaFixture, status: 'competitive' }]} pathwayDetails={{}} />);
+    expect(screen.getByText('competitive')).toHaveClass('text-success');
+    expect(screen.getByText('1.80 USD/L').closest('td')!.innerHTML).toBe(costBefore);
+    expect(screen.getByText('10.0%').closest('td')!.innerHTML).toBe(spreadBefore);
   });
 
   it('splits ASCII bracket labels before the bracket', () => {

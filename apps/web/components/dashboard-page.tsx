@@ -211,6 +211,16 @@ export async function DashboardPage({ locale }: { locale: Locale }) {
       ? Number((marketCarbonUsd / marketUsdPerEur).toFixed(2))
       : null
   );
+  const carbonDetail = readModel.market.source_details?.eu_ets;
+  const carbonTime = carbonDetail?.observed_at ?? carbonDetail?.as_of;
+  const carbonDate = carbonTime && Number.isFinite(Date.parse(carbonTime))
+    ? new Date(carbonTime).toISOString().slice(0, 10) : null;
+  const reviewStatus = readModel.analysisInputs.carbonPriceEurPerT == null
+    ? carbonDate ? copy.pathways_carbon_review : copy.pathways_carbon_review_undated
+    : undefined;
+  const carbonReviewNote = carbonDate
+    ? fill(copy.pathways_carbon_expired, { date: carbonDate, value: String(carbonDetail?.value ?? marketCarbonEur) })
+    : copy.pathways_carbon_undated;
   const brent = formatNumber(market.brent_usd_per_bbl, 2, locale);
   const jet = formatNumber(market.jet_usd_per_l, 3, locale);
   const jetEu = formatNumber(marketJet, 3, locale);
@@ -403,12 +413,14 @@ export async function DashboardPage({ locale }: { locale: Locale }) {
           title={copy.pathways_title}
           why={copy.pathways_why}
           action={
-            <span className="rounded-xl border border-line px-3 py-2 text-xs font-semibold text-muted">
-              {fill(copy.pathways_signal, { signal: pathwayComparison.signalLabel })}
+            <span className={`rounded-xl border border-line px-3 py-2 text-xs font-semibold ${reviewStatus ? 'text-warning' : 'text-muted'}`}>
+              {fill(copy.pathways_signal, { signal: reviewStatus ?? pathwayComparison.signalLabel })}
             </span>
           }
         >
+          {reviewStatus ? <p className="mb-3 text-sm text-warning tabular-nums">{carbonReviewNote}</p> : null}
           <SafPathwayComparisonTable
+            reviewStatus={reviewStatus}
             spreadBase="spot"
             selectedPathwayKey="hefa"
             pathways={pathwayComparison.rows.map((row) =>

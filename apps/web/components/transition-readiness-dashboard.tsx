@@ -87,6 +87,7 @@ type Props = {
   assumedInputs: ReadonlyArray<ReadinessAssumedInput>;
   initialTippingPlaceholder?: boolean;
   initialDecisionPlaceholder?: boolean;
+  carbonAuctionNote?: string;
 };
 
 type PathwayComparisonResponse = Parameters<typeof pathwayDetailsFromComparison>[0];
@@ -181,7 +182,8 @@ export function TransitionReadinessDashboard({
   projectJetReference,
   assumedInputs: initialAssumedInputs,
   initialTippingPlaceholder = false,
-  initialDecisionPlaceholder = false
+  initialDecisionPlaceholder = false,
+  carbonAuctionNote
 }: Props) {
   const [fossilJet, setFossilJet] = useState(initialTippingPoint.inputs.fossil_jet_usd_per_l);
   const [carbon, setCarbon] = useState(initialTippingPoint.inputs.carbon_price_eur_per_t);
@@ -384,6 +386,7 @@ export function TransitionReadinessDashboard({
             min={0}
             max={250}
             step={5}
+            note={carbon === initialValues.carbon ? carbonAuctionNote : undefined}
             current={carbon}
             onChange={setCarbon}
           />
@@ -482,8 +485,9 @@ export function TransitionReadinessDashboard({
         />
       </div>
 
-      <div className="grid min-w-0 gap-6 xl:grid-cols-[1.05fr_0.95fr]">
+      <div className="grid min-w-0 gap-6 xl:grid-cols-[1.25fr_0.75fr]">
         <SafPathwayComparisonTable
+          wrapSpread
           spreadBase="with_carbon"
           pathways={costRows}
           selectedPathwayKey={decision.inputs.pathway_key}
@@ -672,10 +676,12 @@ function SliderCard({
   min,
   max,
   step,
-  onChange
+  onChange,
+  note
 }: {
   label: string;
   value: string;
+  note?: string;
   current: number; // figure-contract-lint-ignore: 滑块位置，不是测量值
   min: number; // figure-contract-lint-ignore: slider bound, not a measurement
   max: number; // figure-contract-lint-ignore: slider bound, not a measurement
@@ -688,6 +694,7 @@ function SliderCard({
         <span className="text-xs text-muted">{label}</span>
         <span className="font-mono text-sm text-ink">{value}</span>
       </div>
+      {note ? <p className="mt-1 text-xs text-warning tabular-nums">{note}</p> : null}
       <input
         className="mt-3 w-full accent-accent"
         type="range"
