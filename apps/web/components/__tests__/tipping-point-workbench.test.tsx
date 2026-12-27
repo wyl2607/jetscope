@@ -1,7 +1,7 @@
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { TippingPointWorkbench } from '@/components/tipping-point-workbench';
-import { assumed, observed } from '@/lib/figure';
+import { assumed, missing, observed } from '@/lib/figure';
 import { esgSafJetReference } from '@/lib/esg-saf-economics';
 import { toPathwayCostRow } from '@/lib/pathways-read-model';
 
@@ -494,5 +494,133 @@ describe('TippingPointWorkbench', () => {
     expect(matrix).toHaveTextContent('需复核（含假设输入）');
     expect(matrix).toHaveTextContent('概率基于假设输入计算');
     expect(screen.getAllByText('概率基于假设输入计算')).toHaveLength(2);
+  });
+
+  it.each(['fuel', 'carbon'] as const)('treats a missing %s Figure as needing review across tipping and decision artifacts', (missingInput) => {
+    render(
+      <TippingPointWorkbench
+        initialTippingPoint={workbenchTippingPoint}
+        initialDecision={workbenchDecision}
+        initialReserveWeeks={observedReserve}
+        liveDefaults={{
+          ...testLiveDefaults,
+          fossilJetUsdPerL: missingInput === 'fuel'
+            ? missing({ unit: 'USD/L', sourceId: 'test-live-fuel', reason: '化石航油数据缺失' })
+            : observedFuel,
+          carbonPriceEurPerT: missingInput === 'carbon'
+            ? missing({ unit: 'EUR/t', sourceId: 'test-live-carbon', reason: '碳价数据缺失' })
+            : observedCarbon,
+          reserveWeeks: observedReserve
+        }}
+      />
+    );
+
+    const priceSection = screen.getByText('化石航油现货', { selector: 'p' }).closest('section')!;
+    expect(priceSection).toHaveTextContent('需复核（含假设输入）');
+
+    const pathRow = screen.getByRole('link', { name: /HEFA · 项目经济性/ }).closest('tr')!;
+    expect(pathRow.querySelectorAll('td')[4]).toHaveTextContent('需复核（含假设输入）');
+
+    const matrix = screen.getByText('航司决策矩阵').closest('section')!;
+    expect(matrix).toHaveTextContent('需复核（含假设输入）');
+    expect(matrix).toHaveTextContent('概率基于假设输入计算');
+    expect(screen.getAllByText('概率基于假设输入计算')).toHaveLength(2);
+  });
+
+  it('treats a missing reserve Figure as needing review for decision artifacts without marking tipping artifacts assumed', () => {
+    render(
+      <TippingPointWorkbench
+        initialTippingPoint={workbenchTippingPoint}
+        initialDecision={workbenchDecision}
+        initialReserveWeeks={observedReserve}
+        liveDefaults={{
+          ...testLiveDefaults,
+          fossilJetUsdPerL: observedFuel,
+          carbonPriceEurPerT: observedCarbon,
+          reserveWeeks: missing({ unit: 'weeks', sourceId: 'test-live-reserve', reason: '储备数据缺失' })
+        }}
+      />
+    );
+
+    const priceSection = screen.getByText('化石航油现货', { selector: 'p' }).closest('section')!;
+    expect(priceSection).not.toHaveTextContent('需复核（含假设输入）');
+
+    const matrix = screen.getByText('航司决策矩阵').closest('section')!;
+    expect(matrix).toHaveTextContent('需复核（含假设输入）');
+    expect(matrix).toHaveTextContent('概率基于假设输入计算');
+    expect(screen.getAllByText('需复核（含假设输入）')).toHaveLength(1);
+  });
+
+  it('does not send NaN to the analysis API when required inputs are missing and names what to fill', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn((_input: RequestInfo | URL, _init?: RequestInit) => new Promise<Response>(() => {}));
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <TippingPointWorkbench
+        initialTippingPoint={null}
+        initialDecision={null}
+        initialReserveWeeks={missing({ unit: 'weeks', sourceId: 'test', reason: '储备数据缺失' })}
+        liveDefaults={{
+          ...testLiveDefaults,
+          fossilJetUsdPerL: missing({ unit: 'USD/L', sourceId: 'test', reason: '化石航油数据缺失' }),
+          carbonPriceEurPerT: missing({ unit: 'EUR/t', sourceId: 'test', reason: '碳价数据缺失' }),
+          reserveWeeks: missing({ unit: 'weeks', sourceId: 'test', reason: '储备数据缺失' })
+        }}
+      />
+    );
+
+    await act(async () => {
+      vi.advanceTimersByTime(400);
+    });
+
+    const analysisCalls = () =>
+      fetchMock.mock.calls
+        .map((call) => String(call[0]))
+        .filter((url) => url.startsWith('/api/analysis/'));
+    expect(analysisCalls()).toHaveLength(0);
+    expect(document.body.textContent).toContain('缺少必需输入：化石航油、碳价、储备周数');
+    expect(document.body.textContent).toContain('填写后可计算');
+    expect(document.body.textContent).not.toContain('分析服务暂时不可用');
+
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText(/化石航油/), { target: { value: '1.5' } });
+      fireEvent.change(screen.getByLabelText(/碳价/), { target: { value: '85' } });
+      fireEvent.change(screen.getByLabelText(/储备周数/), { target: { value: '4' } });
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(400);
+    });
+
+    const urls = analysisCalls();
+    expect(urls).toHaveLength(2);
+    expect(urls.every((url) => !url.includes('NaN'))).toBe(true);
+    expect(urls.find((url) => url.startsWith('/api/analysis/tipping-point'))).toContain('fossil_jet_usd_per_l=1.5');
+    expect(urls.find((url) => url.startsWith('/api/analysis/airline-decision'))).toContain('reserve_weeks=4');
+
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('shows the effective fossil jet cost as missing when carbon is missing instead of echoing the spot price', () => {
+    render(
+      <TippingPointWorkbench
+        initialTippingPoint={workbenchTippingPoint}
+        initialDecision={workbenchDecision}
+        initialReserveWeeks={observedReserve}
+        liveDefaults={{
+          ...testLiveDefaults,
+          fossilJetUsdPerL: observedFuel,
+          carbonPriceEurPerT: missing({ unit: 'EUR/t', sourceId: 'test', reason: '碳价数据缺失' }),
+          reserveWeeks: observedReserve
+        }}
+      />
+    );
+
+    const effectiveSection = screen.getByText('有效化石航油成本', { selector: 'p' }).closest('div.rounded-xl')!;
+    expect(effectiveSection).toHaveTextContent('—');
+    expect(effectiveSection).toHaveTextContent('碳价缺失');
+    expect(effectiveSection).not.toHaveTextContent('1.30');
+    expect(effectiveSection).not.toHaveTextContent('推导');
   });
 });

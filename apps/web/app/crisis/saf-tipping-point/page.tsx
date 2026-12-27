@@ -113,7 +113,7 @@ export default async function SafTippingPointPage({
     readModel.reserve?.source_type !== 'official' &&
     readModel.reserve?.source_type !== 'derived';
   const reserveIsAssumed = reserveMissing || reserveManual;
-  const reserveDisplayWeeks = (readModel.reserve?.coverage_weeks ?? 3.0).toFixed(1);
+  const reserveDisplayWeeks = readModel.reserve ? readModel.reserve.coverage_weeks.toFixed(1) : null;
 
   const fossilJetDefault: Figure =
     liveFuel == null
@@ -254,37 +254,48 @@ export default async function SafTippingPointPage({
     reserveIsAssumed
       ? reserveManual
         ? `储备覆盖使用人工维护值 ${reserveDisplayWeeks} 周`
-        : `储备覆盖未取到，内置假设 ${reserveDisplayWeeks} 周`
+        : '储备数据缺失'
       : null
   ].filter(Boolean).join('；');
   const anyInputIsAssumed = readModel.isFallback || fuelInputIsAssumed || carbonIsAssumed || reserveIsAssumed;
   const asOf = anyInputIsAssumed ? null : marketAsOf;
 
+  const missingPathwayInputs = [
+    liveFuel == null ? '化石航油' : null,
+    liveCarbonEur == null ? '碳价' : null
+  ].filter((label): label is string => label !== null);
   let pathwayComparison: Awaited<ReturnType<typeof loadPathwayComparison>> | null = null;
-  try {
-    if (liveFuel == null || liveCarbonEur == null) throw new Error('Required live inputs unavailable');
-    pathwayComparison = await loadPathwayComparison({
-      fossilJetUsdPerL: liveFuel,
-      carbonPriceEurPerT: liveCarbonEur,
-      subsidyUsdPerL: 0,
-      blendRatePct: 6
-    });
-  } catch {
-    pathwayComparison = null;
+  if (missingPathwayInputs.length === 0) {
+    try {
+      pathwayComparison = await loadPathwayComparison({
+        fossilJetUsdPerL: liveFuel as number,
+        carbonPriceEurPerT: liveCarbonEur as number,
+        subsidyUsdPerL: 0,
+        blendRatePct: 6
+      });
+    } catch {
+      pathwayComparison = null;
+    }
   }
+  const pathwayComparisonUnavailableDetail =
+    missingPathwayInputs.length > 0
+      ? `缺少必需输入：${missingPathwayInputs.join('、')}；补全后可计算路径比较。`
+      : '路径比较服务当前不可用，不能用空白结果替代路径判断。';
 
+  const missingEuEtsInputs = liveFuel == null;
   let euEtsPressure: Awaited<ReturnType<typeof loadEuEtsPressure>> | null = null;
-  try {
-    if (liveFuel == null) throw new Error('Required live input unavailable');
-    euEtsPressure = await loadEuEtsPressure({
-      fossilJetUsdPerL: liveFuel,
-      exemptBlendPct: 6,
-      euEtsMin: 0,
-      euEtsMax: 200,
-      euEtsStep: 50
-    });
-  } catch {
-    euEtsPressure = null;
+  if (!missingEuEtsInputs) {
+    try {
+      euEtsPressure = await loadEuEtsPressure({
+        fossilJetUsdPerL: liveFuel as number,
+        exemptBlendPct: 6,
+        euEtsMin: 0,
+        euEtsMax: 200,
+        euEtsStep: 50
+      });
+    } catch {
+      euEtsPressure = null;
+    }
   }
 
   return (
@@ -310,13 +321,13 @@ export default async function SafTippingPointPage({
         />
         <MetricCard
           label="储备覆盖"
-          value={`${reserveDisplayWeeks} 周`}
+          value={reserveMissing ? '—' : `${reserveDisplayWeeks} 周`}
           valueClassName={reserveIsAssumed ? 'text-warning' : 'text-ink'}
           hint={
             reserveManual
               ? `人工维护值 ${reserveDisplayWeeks} 周，无观测时间，模拟结论不能当作当前市场结论。`
               : reserveMissing
-                ? `未取到，内置假设 ${reserveDisplayWeeks} 周，模拟结论不能当作当前市场结论。`
+                ? '储备数据缺失，模拟结论不能当作当前市场结论。'
                 : '已连接储备来源。'
           }
         />
@@ -360,7 +371,7 @@ export default async function SafTippingPointPage({
           reserveManual
             ? `储备覆盖为人工维护值 ${reserveDisplayWeeks} 周（无观测时间）；模拟结果仅供情景讨论。`
             : reserveMissing
-              ? `储备覆盖未取到，内置假设 ${reserveDisplayWeeks} 周；模拟结果仅供情景讨论。`
+              ? '储备数据缺失，工作台不提供默认储备周数；模拟结果仅供情景讨论。'
               : '调整燃油、碳价、补贴、掺混率与储备假设，观察切换结论在什么条件下翻转。'
         }
       >
@@ -385,7 +396,7 @@ export default async function SafTippingPointPage({
         title="SAF 路径净成本与来源可信度"
         why="以当前市场输入算出各路径的净成本区间与价差，并标注来源类型与置信度；便宜但来源不可信的路径不该赢。"
         state={pathwayComparison ? 'ready' : 'error'}
-        stateDetail="路径比较服务当前不可用，不能用空白结果替代路径判断。"
+        stateDetail={pathwayComparisonUnavailableDetail}
         action={
           pathwayComparison ? (
             <span
@@ -433,7 +444,11 @@ export default async function SafTippingPointPage({
         title="碳价对化石航油的成本压力"
         why="EU ETS 是所有临界点结论背后的共同驱动量；逐档查看它把化石航油有效成本推高多少。"
         state={euEtsPressure ? 'ready' : 'error'}
-        stateDetail="EU ETS 压力模型当前不可用，无法核对碳价传导。"
+        stateDetail={
+          missingEuEtsInputs
+            ? '缺少必需输入：化石航油；补全后可计算 EU ETS 压力。'
+            : 'EU ETS 压力模型当前不可用，无法核对碳价传导。'
+        }
       >
         {euEtsPressure ? <EuEtsPressurePanel model={euEtsPressure} /> : null}
       </Panel>
@@ -478,7 +493,7 @@ export default async function SafTippingPointPage({
             label: reserveManual
               ? `储备覆盖（人工维护值 ${reserveDisplayWeeks} 周，无观测时间）`
               : reserveMissing
-                ? `储备覆盖内置假设 ${reserveDisplayWeeks} 周`
+                ? '储备覆盖（储备数据缺失）'
                 : `储备覆盖（${readModel.reserve?.source_name ?? '来源不可用'}）`,
             asOf: reserveIsAssumed ? null : readModel.reserve?.generated_at,
             basis: reserveIsAssumed ? 'assumption' : readModel.reserve?.source_type === 'official' ? 'observed' : readModel.reserve?.source_type === 'derived' ? 'derived' : 'assumption'
@@ -492,7 +507,7 @@ export default async function SafTippingPointPage({
           reserveManual
             ? `储备覆盖为人工维护值 ${reserveDisplayWeeks} 周，无观测时间，不是官方实时库存；模拟结果仅供情景讨论。`
             : reserveMissing
-              ? `储备覆盖未取到实时值时，模拟器使用 ${reserveDisplayWeeks} 周内置假设，模拟结果仅供情景讨论。`
+              ? '储备数据缺失时，模拟器不提供默认储备周数，模拟结果仅供情景讨论。'
               : '储备覆盖来自已连接来源；模拟结果仅供情景讨论。',
           '化石航油或碳价落到假设值、缺失或最后拍卖价时，页面不显示 as-of 戳，相关结论不能当作当前市场观测。',
           '滑块和输入框中的燃油、碳价、补贴、掺混率与储备值是读者设定的假设。',

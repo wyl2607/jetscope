@@ -247,8 +247,30 @@ describe('SAF tipping point page', () => {
 
     expect(document.body.textContent).not.toContain('80.86');
     expect(document.body.textContent).not.toContain('已过期');
-    expect(screen.getAllByRole('alert').some((alert) => alert.textContent?.includes('路径比较服务当前不可用'))).toBe(true);
+    expect(screen.getByText(/缺少必需输入：碳价；补全后可计算路径比较/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('路径比较服务当前不可用');
     expect(screen.queryByTestId('page-as-of')).toBeNull();
+  });
+
+  it('keeps the path comparison service-failure copy when the request itself fails', async () => {
+    vi.mocked(getDashboardReadModelMock).mockResolvedValue(makeReadModel({ carbonInput: 80.86 }));
+    vi.mocked(loadPathwayComparisonMock).mockRejectedValue(new Error('pathway service unavailable'));
+
+    render(await SafTippingPointPage({}));
+
+    expect(screen.getAllByRole('alert').some((alert) => alert.textContent?.includes('路径比较服务当前不可用'))).toBe(true);
+  });
+
+  it('names a missing fuel input in the path comparison panel instead of reporting a service failure', async () => {
+    const readModel = makeReadModel({ carbonInput: 80.86 });
+    readModel.market.values.jet_eu_proxy_usd_per_l = null;
+    readModel.market.values.jet_usd_per_l = null;
+    vi.mocked(getDashboardReadModelMock).mockResolvedValue(readModel);
+
+    render(await SafTippingPointPage({}));
+
+    expect(screen.getByText(/缺少必需输入：化石航油；补全后可计算路径比较/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('路径比较服务当前不可用');
   });
 
   it('uses qualified analysis carbon directly and shows a normal derived signal', async () => {
@@ -334,7 +356,7 @@ describe('SAF tipping point page', () => {
     expect(screen.getByTestId('page-as-of')).toBeInTheDocument();
   });
 
-  it('shows a missing reserve as a 3.0-week built-in assumption', async () => {
+  it('shows a missing reserve as missing instead of inventing a 3.0-week built-in assumption', async () => {
     vi.mocked(getDashboardReadModelMock).mockResolvedValue(
       makeReadModel({ carbonInput: 80.86, reserve: null })
     );
@@ -342,20 +364,27 @@ describe('SAF tipping point page', () => {
     render(await SafTippingPointPage({}));
 
     const reserve = metricCard('储备覆盖');
-    expect(reserve).toHaveTextContent('3.0 周');
-    expect(reserve).toHaveTextContent('未取到，内置假设 3.0 周');
+    expect(reserve).toHaveTextContent('—');
+    expect(reserve).toHaveTextContent('储备数据缺失');
+    expect(reserve).not.toHaveTextContent('3.0 周');
+    expect(reserve).not.toHaveTextContent('内置假设');
     expect(reserve).not.toHaveTextContent('人工维护');
+    expect(reserve).not.toHaveTextContent('未取到');
     expect(reserve).not.toHaveTextContent('已连接');
 
     const credibility = metricCard('输入可信度');
-    expect(credibility).toHaveTextContent('储备覆盖未取到，内置假设 3.0 周');
+    expect(credibility).toHaveTextContent('储备数据缺失');
+    expect(credibility).not.toHaveTextContent('内置假设 3.0 周');
 
-    expect(screen.getByText(/储备覆盖未取到，内置假设 3\.0 周；/)).toBeInTheDocument();
-    expect(document.body.textContent).toContain('储备覆盖未取到实时值时，模拟器使用 3.0 周内置假设');
+    expect(screen.getByText(/储备数据缺失，工作台不提供默认储备周数/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/储备周数/)).toHaveValue(null);
+    expect(document.body.textContent).toContain('储备数据缺失时，模拟器不提供默认储备周数');
+    expect(document.body.textContent).not.toContain('3.0 周');
+    expect(document.body.textContent).not.toContain('内置假设');
     expect(document.body.textContent).not.toContain('人工维护值');
     expect(document.body.textContent).not.toContain('人工维护，无观测时间');
 
-    const reserveSource = footerItem('储备覆盖内置假设 3.0 周');
+    const reserveSource = footerItem('储备覆盖（储备数据缺失）');
     expect(reserveSource).toHaveTextContent('情景假设');
     expect(reserveSource.querySelector('time')).toBeNull();
     expect(screen.queryByTestId('page-as-of')).toBeNull();

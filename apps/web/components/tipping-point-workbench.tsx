@@ -38,6 +38,14 @@ function fossilJetFigure(
   seed: Figure,
   userControlled: boolean
 ): Figure {
+  if (!Number.isFinite(value)) {
+    return missing({
+      unit: 'USD/L',
+      sourceId: seed.sourceId || WORKBENCH_SOURCE_ID,
+      reason: '化石航油数据缺失',
+      basis: 'assumption'
+    });
+  }
   if (!userControlled && seed.value != null && Math.abs(seed.value - value) < 1e-9) {
     return seed;
   }
@@ -54,6 +62,14 @@ function effectiveFossilJetFigure(
   value: number, // figure-contract-lint-ignore: constructor input, not a display prop
   fossilJet: Figure
 ): Figure {
+  if (!Number.isFinite(value)) {
+    return missing({
+      unit: 'USD/L',
+      sourceId: WORKBENCH_SOURCE_ID,
+      reason: '化石航油或碳价缺失，无法计算有效化石航油成本',
+      basis: 'assumption'
+    });
+  }
   return derived({
     value,
     unit: 'USD/L',
@@ -75,7 +91,7 @@ function reserveWeeksFigure(value: number, seed: Figure): Figure { // figure-con
       unit: 'weeks',
       sourceId: seed.sourceId || WORKBENCH_SOURCE_ID,
       reason: '储备周数未知',
-      basis: seed.basis === 'assumption' ? 'assumption' : 'observed'
+      basis: 'assumption'
     });
   }
   if (seed.value != null && Number.isFinite(seed.value) && Math.abs(seed.value - value) < 1e-9) {
@@ -164,10 +180,14 @@ export function TippingPointWorkbench({
     figureControlSeed(liveDefaults.reserveWeeks) ?? figureControlSeed(initialReserveWeeks);
   const reserveDefaultFigure =
     liveDefaults.reserveWeeks.value != null ? liveDefaults.reserveWeeks : initialReserveWeeks;
+  const figureNeedsReview = (figure: Figure) => figure.value == null || figure.basis === 'assumption';
   const tippingAssumed =
-    liveDefaults.fossilJetUsdPerL.basis === 'assumption' ||
-    liveDefaults.carbonPriceEurPerT.basis === 'assumption';
-  const decisionAssumed = tippingAssumed || reserveDefaultFigure.basis === 'assumption';
+    figureNeedsReview(liveDefaults.fossilJetUsdPerL) ||
+    figureNeedsReview(liveDefaults.carbonPriceEurPerT);
+  const decisionAssumed =
+    tippingAssumed ||
+    figureNeedsReview(liveDefaults.reserveWeeks) ||
+    figureNeedsReview(reserveDefaultFigure);
 
   const [fossilJetUsdPerL, setFossilJetUsdPerL] = useState(() =>
     fossilSeed == null ? finiteNumber(searchParams.get('fuel'), Number.NaN, 0.1) : finiteNumber(searchParams.get('fuel'), fossilSeed, 0.1)
@@ -206,14 +226,12 @@ export function TippingPointWorkbench({
   const [scenarioName, setScenarioName] = useState('SAF 拐点情景');
 
   const query = useMemo(() => {
-    const params = new URLSearchParams({
-      fuel: formatNumber(fossilJetUsdPerL, 3),
-      carbon: formatNumber(carbonPriceEurPerT, 2),
-      subsidy: formatNumber(subsidyUsdPerL, 3),
-      blend: formatNumber(blendRatePct, 2),
-      reserve: formatNumber(reserveWeeks, 2),
-      pathway: pathwayKey
-    });
+    const params = new URLSearchParams({ pathway: pathwayKey });
+    if (Number.isFinite(fossilJetUsdPerL)) params.set('fuel', formatNumber(fossilJetUsdPerL, 3));
+    if (Number.isFinite(carbonPriceEurPerT)) params.set('carbon', formatNumber(carbonPriceEurPerT, 2));
+    if (Number.isFinite(subsidyUsdPerL)) params.set('subsidy', formatNumber(subsidyUsdPerL, 3));
+    if (Number.isFinite(blendRatePct)) params.set('blend', formatNumber(blendRatePct, 2));
+    if (Number.isFinite(reserveWeeks)) params.set('reserve', formatNumber(reserveWeeks, 2));
     if (safAllowance !== 'none') params.set('allowance', safAllowance);
     return params.toString();
   }, [blendRatePct, carbonPriceEurPerT, fossilJetUsdPerL, pathwayKey, reserveWeeks, safAllowance, subsidyUsdPerL]);
@@ -222,6 +240,7 @@ export function TippingPointWorkbench({
   const selectedPathway = pathways.find((item) => item.pathway_key === pathwayKey) ?? pathways[0] ?? null;
   const selectedPathwayKey = selectedPathway?.pathway_key ?? pathwayKey;
   const saveDisabledReason = !adminToken ? '输入管理令牌后可保存情景' : null;
+  const carbonMissing = !Number.isFinite(carbonPriceEurPerT);
 
   useEffect(() => {
     const timeout = window.setTimeout(() => {
@@ -235,6 +254,18 @@ export function TippingPointWorkbench({
   useEffect(() => {
     const controller = new AbortController();
     const timeout = window.setTimeout(async () => {
+      const missingControlNames = [
+        !Number.isFinite(fossilJetUsdPerL) ? '化石航油' : null,
+        !Number.isFinite(carbonPriceEurPerT) ? '碳价' : null,
+        !Number.isFinite(subsidyUsdPerL) ? '补贴' : null,
+        !Number.isFinite(blendRatePct) ? '掺混比例' : null,
+        !Number.isFinite(reserveWeeks) ? '储备周数' : null
+      ].filter((label): label is string => label !== null);
+      if (missingControlNames.length > 0) {
+        setStatus('等待补全输入');
+        setError(`缺少必需输入：${missingControlNames.join('、')}。填写后可计算分析结果。`);
+        return;
+      }
       setStatus('正在重新计算分析...');
       setError(null);
       try {
@@ -428,6 +459,8 @@ export function TippingPointWorkbench({
             <span>化石航油 USD/L</span>
             {fossilJetUserControlled ? (
               <span className="ml-2 normal-case tracking-normal text-warning">你的输入（假设值）</span>
+            ) : !Number.isFinite(fossilJetUsdPerL) ? (
+              <span className="ml-2 normal-case tracking-normal text-warning">数据缺失</span>
             ) : liveDefaults.fossilJetUsdPerL.basis === 'assumption' ? (
               <span className="ml-2 normal-case tracking-normal text-warning">假设值</span>
             ) : null}
@@ -436,7 +469,7 @@ export function TippingPointWorkbench({
               type="number"
               min="0.1"
               step="0.01"
-              value={fossilJetUsdPerL}
+              value={Number.isFinite(fossilJetUsdPerL) ? fossilJetUsdPerL : ''}
               onChange={(event) => {
                 setFossilJetUserControlled(true);
                 setFossilJetUsdPerL((current) => boundedNumber(event.target.value, current, 0.1));
@@ -445,7 +478,9 @@ export function TippingPointWorkbench({
           </label>
           <label className="text-xs uppercase tracking-[0.18em] text-muted">
             <span>碳价 EUR/t</span>
-            {liveDefaults.carbonPriceEurPerT.basis === 'assumption' ? (
+            {!Number.isFinite(carbonPriceEurPerT) ? (
+              <span className="ml-2 normal-case tracking-normal text-warning">数据缺失</span>
+            ) : liveDefaults.carbonPriceEurPerT.basis === 'assumption' ? (
               <span className="ml-2 normal-case tracking-normal text-warning">假设值</span>
             ) : null}
             <input
@@ -453,7 +488,7 @@ export function TippingPointWorkbench({
               type="number"
               min="0"
               step="1"
-              value={carbonPriceEurPerT}
+              value={Number.isFinite(carbonPriceEurPerT) ? carbonPriceEurPerT : ''}
               onChange={(event) => setCarbonPriceEurPerT((current) => boundedNumber(event.target.value, current, 0))}
             />
           </label>
@@ -464,7 +499,7 @@ export function TippingPointWorkbench({
               type="number"
               min="0"
               step="0.01"
-              value={subsidyUsdPerL}
+              value={Number.isFinite(subsidyUsdPerL) ? subsidyUsdPerL : ''}
               onChange={(event) => setSubsidyUsdPerL((current) => boundedNumber(event.target.value, current, 0))}
             />
           </label>
@@ -476,12 +511,16 @@ export function TippingPointWorkbench({
               min="0"
               max="100"
               step="1"
-              value={blendRatePct}
+              value={Number.isFinite(blendRatePct) ? blendRatePct : ''}
               onChange={(event) => setBlendRatePct((current) => boundedNumber(event.target.value, current, 0, 100))}
             />
           </label>
           <label className="text-xs uppercase tracking-[0.18em] text-muted">
-            {reserveDefaultFigure.basis === 'assumption' ? '储备周数（假设）' : '储备周数'}
+            {!Number.isFinite(reserveWeeks)
+              ? '储备周数（缺失）'
+              : reserveDefaultFigure.basis === 'assumption' || reserveDefaultFigure.value == null
+                ? '储备周数（假设）'
+                : '储备周数'}
             <input
               className="mt-1 w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink transition hover:border-accent hover:bg-accent-soft"
               type="number"
@@ -579,14 +618,21 @@ export function TippingPointWorkbench({
             liveDefaults.fossilJetUsdPerL,
             fossilJetUserControlled
           )}
-          effectiveFossilJetUsdPerL={effectiveFossilJetFigure(
-            tippingPoint?.effectiveFossilJetUsdPerL ?? fossilJetUsdPerL,
-            fossilJetFigure(
-              tippingPoint?.inputs.fossilJetUsdPerL ?? fossilJetUsdPerL,
-              liveDefaults.fossilJetUsdPerL,
-              fossilJetUserControlled
-            )
-          )}
+          effectiveFossilJetUsdPerL={carbonMissing
+            ? missing({
+                unit: 'USD/L',
+                sourceId: WORKBENCH_SOURCE_ID,
+                reason: '碳价缺失，无法计算有效化石航油成本',
+                basis: 'assumption'
+              })
+            : effectiveFossilJetFigure(
+                tippingPoint?.effectiveFossilJetUsdPerL ?? fossilJetUsdPerL,
+                fossilJetFigure(
+                  tippingPoint?.inputs.fossilJetUsdPerL ?? fossilJetUsdPerL,
+                  liveDefaults.fossilJetUsdPerL,
+                  fossilJetUserControlled
+                )
+              )}
           pathways={pathways}
           assumed={tippingAssumed}
         />
@@ -616,7 +662,7 @@ export function TippingPointWorkbench({
           tippingPoint={tippingPoint}
           selectedPathwayKey={selectedPathwayKey}
           assumed={tippingAssumed}
-          jetAssumed={liveDefaults.fossilJetUsdPerL.basis === 'assumption'}
+          jetAssumed={figureNeedsReview(liveDefaults.fossilJetUsdPerL)}
         />
       </section>
     </div>

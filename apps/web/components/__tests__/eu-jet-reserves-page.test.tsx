@@ -110,6 +110,9 @@ describe('EU jet reserves page', () => {
     expect(reserveSource).toHaveTextContent('情景假设');
     expect(reserveSource.querySelector('time')).toBeNull();
 
+    const reserveStep = screen.getByText('储备消耗').closest('div')!;
+    expect(reserveStep).toHaveTextContent('EU 航油库存约 2.9 周（人工维护值）');
+
     const brentSource = footerItem('Brent 市场快照');
     expect(brentSource.querySelector('time')).toHaveAttribute('dateTime', marketGeneratedAt);
   });
@@ -163,31 +166,42 @@ describe('EU jet reserves page', () => {
     expect(metricCard('输入可信度')).toHaveTextContent('已连接');
   });
 
-  it('shows a missing reserve as a 3.0-week built-in assumption, distinct from a manual value', async () => {
+  it('shows a missing reserve as missing instead of inventing a 3.0-week built-in assumption', async () => {
     vi.mocked(getDashboardReadModel).mockResolvedValue(makeReadModel({ reserve: null }));
 
     render(await EuJetReserveCrisisPage());
     const text = document.body.textContent ?? '';
 
-    expect(text).toContain('未取到，内置假设 3.0 周');
-    expect(text).toContain('储备未取到，内置假设 3.0 周');
+    expect(text).toContain('储备数据缺失');
+    expect(text).not.toContain('内置假设');
+    expect(text).not.toContain('3.0 周');
     expect(text).not.toContain('人工维护');
     expect(text).not.toContain('IATA / EUROCONTROL');
     expect(text).not.toContain('2026-04-23');
     expect(text).not.toContain('2026-04-30');
-    expect(text).toContain('储备覆盖未取到实时值，使用内置假设 3.0 周');
+    expect(text).toContain('储备数据缺失，页面不显示储备周数、压力判断或 as-of 戳');
     expect(screen.queryByTestId('page-as-of')).toBeNull();
 
     const pressure = metricCard('当前储备压力');
-    expect(pressure).toHaveTextContent('3.0 周');
-    expect(pressure).toHaveTextContent('未取到，内置假设 3.0 周');
+    expect(pressure).toHaveTextContent('—');
+    expect(pressure).toHaveTextContent('需复核（储备数据缺失）');
+    expect(pressure.querySelector('.js-metric-value')).toHaveClass('text-warning');
+    expect(pressure).not.toHaveTextContent('3.0 周');
 
     const credibility = metricCard('输入可信度');
-    expect(credibility).toHaveTextContent('含内置假设');
-    expect(credibility).toHaveTextContent('储备未取到，内置假设 3.0 周');
+    expect(credibility).toHaveTextContent('需复核（储备数据缺失）');
+    expect(credibility).not.toHaveTextContent('含内置假设');
     expect(credibility).not.toHaveTextContent('已连接');
 
-    const reserveSource = footerItem('EU 航油储备覆盖（未取到，内置假设 3.0 周）');
+    const reserveStep = screen.getByText('储备消耗').closest('div')!;
+    expect(reserveStep).toHaveTextContent('储备数据缺失');
+    expect(reserveStep).not.toHaveTextContent('周');
+    expect(reserveStep).not.toHaveTextContent('推高压力');
+
+    expect(screen.queryByText(/2 周·严重/)).toBeNull();
+    expect(screen.queryByText(/8 周\+·正常/)).toBeNull();
+
+    const reserveSource = footerItem('EU 航油储备覆盖（储备数据缺失）');
     expect(reserveSource).toHaveTextContent('情景假设');
     expect(reserveSource.querySelector('time')).toBeNull();
 
