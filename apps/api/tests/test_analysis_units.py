@@ -5,11 +5,24 @@ import pytest
 from fastapi import HTTPException
 
 from app.api.routes import analysis as analysis_route
+from app.services.analysis.fx import AnalysisFx
+
+
+def _fx() -> AnalysisFx:
+    return AnalysisFx(
+        usd_per_eur=1.1435,
+        status="missing",
+        basis="assumption",
+        as_of=None,
+        source="test fallback",
+    )
 
 
 def test_get_tipping_point_analysis_delegates_to_builder(monkeypatch: pytest.MonkeyPatch) -> None:
-    called: dict[str, float] = {}
+    called: dict[str, object] = {}
     expected = SimpleNamespace(marker="tip")
+    fx = _fx()
+    monkeypatch.setattr(analysis_route, "resolve_analysis_fx", lambda db: fx)
 
     def _fake_builder(**kwargs):  # noqa: ANN003
         called.update(kwargs)
@@ -22,6 +35,7 @@ def test_get_tipping_point_analysis_delegates_to_builder(monkeypatch: pytest.Mon
         carbon_price_eur_per_t=92.0,
         subsidy_usd_per_l=0.15,
         blend_rate_pct=12.5,
+        db=object(),
     )
 
     assert result is expected
@@ -29,12 +43,14 @@ def test_get_tipping_point_analysis_delegates_to_builder(monkeypatch: pytest.Mon
     assert called["carbon_price_eur_per_t"] == 92.0
     assert called["subsidy_usd_per_l"] == 0.15
     assert called["blend_rate_pct"] == 12.5
+    assert called["fx"] is fx
 
 
 def test_get_airline_decision_analysis_raises_404_for_unknown_pathway(monkeypatch: pytest.MonkeyPatch) -> None:
     def _raise_key_error(pathway_key: str):  # noqa: ARG001
         raise KeyError("missing")
 
+    monkeypatch.setattr(analysis_route, "resolve_analysis_fx", lambda db: _fx())
     monkeypatch.setattr(analysis_route, "get_pathway_cost", _raise_key_error)
 
     with pytest.raises(HTTPException) as exc_info:
@@ -43,6 +59,7 @@ def test_get_airline_decision_analysis_raises_404_for_unknown_pathway(monkeypatc
             reserve_weeks=4.0,
             carbon_price_eur_per_t=50.0,
             pathway_key="not-real",
+            db=object(),
         )
 
     assert exc_info.value.status_code == 404
@@ -63,6 +80,8 @@ def test_get_airline_decision_analysis_validates_pathway_and_returns_builder_val
         call_log.append(("build_airline_decision_response", kwargs))
         return expected
 
+    fx = _fx()
+    monkeypatch.setattr(analysis_route, "resolve_analysis_fx", lambda db: fx)
     monkeypatch.setattr(analysis_route, "get_pathway_cost", _fake_get_pathway_cost)
     monkeypatch.setattr(analysis_route, "build_airline_decision_response", _fake_build_airline_decision_response)
 
@@ -71,6 +90,7 @@ def test_get_airline_decision_analysis_validates_pathway_and_returns_builder_val
         reserve_weeks=2.5,
         carbon_price_eur_per_t=88.0,
         pathway_key="hefa",
+        db=object(),
     )
 
     assert result is expected
@@ -81,6 +101,7 @@ def test_get_airline_decision_analysis_validates_pathway_and_returns_builder_val
     assert builder_kwargs["reserve_weeks"] == 2.5
     assert builder_kwargs["carbon_price_eur_per_t"] == 88.0
     assert builder_kwargs["pathway_key"] == "hefa"
+    assert builder_kwargs["fx"] is fx
 
 
 def test_list_tipping_point_events_serializes_and_defaults_metadata(monkeypatch: pytest.MonkeyPatch) -> None:

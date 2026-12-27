@@ -443,6 +443,7 @@ export async function DashboardPage({ locale }: { locale: Locale }) {
             )}
             sources={pathwayComparison.sourceByKey}
             projectJetReference={projectJetReference}
+            fx={pathwayComparison.fx}
           />
         </Panel>
       ) : null}

@@ -5,10 +5,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.services.analysis.pathway_costs import get_pathway_cost
+from app.services.analysis.pathway_costs import EUR_TO_USD, get_pathway_cost
 from app.services.analysis.tipping_point import TippingPointEngine
 
 _DEFAULT_CARBON = object()
+_DEFAULT_FX = object()
 
 
 class MockSession:
@@ -18,6 +19,7 @@ class MockSession:
         fossil_payload: dict | None = None,
         fossil_rows: dict[str, tuple[float, dict]] | None = None,
         carbon_row: tuple[float, dict] | None | object = _DEFAULT_CARBON,
+        fx_row: tuple[float, dict] | None | object = _DEFAULT_FX,
     ) -> None:
         self.fossil_price = fossil_price
         self.fossil_payload = fossil_payload
@@ -26,6 +28,11 @@ class MockSession:
             (0.0, {"quality": "observed", "observed_at": "2026-04-23T11:00:00+00:00"})
             if carbon_row is _DEFAULT_CARBON
             else carbon_row
+        )
+        self.fx_row = (
+            (EUR_TO_USD, {"quality": "observed", "observed_at": "2026-04-23T11:00:00+00:00"})
+            if fx_row is _DEFAULT_FX
+            else fx_row
         )
         self.recorded_events: list[SimpleNamespace] = []
         self.added: list[object] = []
@@ -49,6 +56,11 @@ class MockSession:
                 if self.carbon_row is None:
                     return None
                 value, payload = self.carbon_row
+                return SimpleNamespace(value=value, payload=dict(payload))
+            if metric_key == "usd_per_eur":
+                if self.fx_row is None:
+                    return None
+                value, payload = self.fx_row
                 return SimpleNamespace(value=value, payload=dict(payload))
             if self.fossil_rows is not None:
                 row = self.fossil_rows.get(metric_key) if metric_key else None
@@ -143,7 +155,7 @@ def test_evaluate_emits_crossover_for_positive_gap(now: datetime) -> None:
 def test_evaluate_uses_usable_market_carbon_price(now: datetime, monkeypatch: pytest.MonkeyPatch) -> None:
     captured: list[float] = []
 
-    def fake_carbon_credit(carbon_price_eur_per_t: float) -> float:
+    def fake_carbon_credit(carbon_price_eur_per_t: float, usd_per_eur: float = EUR_TO_USD) -> float:
         captured.append(carbon_price_eur_per_t)
         return 0.0
 
@@ -163,7 +175,7 @@ def test_evaluate_uses_usable_market_carbon_price(now: datetime, monkeypatch: py
 def test_evaluate_skips_when_carbon_input_is_missing(now: datetime, monkeypatch: pytest.MonkeyPatch) -> None:
     called = False
 
-    def fake_carbon_credit(carbon_price_eur_per_t: float) -> float:
+    def fake_carbon_credit(carbon_price_eur_per_t: float, usd_per_eur: float = EUR_TO_USD) -> float:
         nonlocal called
         called = True
         return 0.0
@@ -333,14 +345,54 @@ def test_hefa_uses_market_reference_not_production_seed(now: datetime, monkeypat
     assert hefa_event is None
 
 
-def test_tipping_point_route_accepts_only_known_saf_allowance_modes() -> None:
+def test_tipping_point_route_accepts_only_known_saf_allowance_modes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from fastapi.testclient import TestClient
 
     from app.main import app
+    from app.services.analysis.fx import AnalysisFx
 
+    monkeypatch.setattr(
+        "app.api.routes.analysis.resolve_analysis_fx",
+        lambda db: AnalysisFx(
+            usd_per_eur=EUR_TO_USD,
+            status="missing",
+            basis="assumption",
+            as_of=None,
+            source="test fallback",
+        ),
+    )
     client = TestClient(app)
     base = {"fossil_jet_usd_per_l": 1.092, "carbon_price_eur_per_t": 70}
     body = client.get("/v1/analysis/tipping-point", params={**base, "saf_allowance": "statutory"}).json()
     assert body["inputs"]["saf_allowance"] == "statutory"
     assert body["market_check"]["allowance_coverage_pct"] == 50.0
     assert client.get("/v1/analysis/tipping-point", params={**base, "saf_allowance": "all"}).status_code == 422
+
+
+def test_evaluate_skips_when_fx_rate_is_missing_or_seed(now: datetime) -> None:
+    engine = TippingPointEngine()
+    assert engine.evaluate(now=now, db=MockSession(fossil_price=1.40, fx_row=None)) == []
+    seed_fx = (EUR_TO_USD, {"quality": "seed", "observed_at": "2026-04-23T11:00:00+00:00"})
+    assert engine.evaluate(now=now, db=MockSession(fossil_price=1.40, fx_row=seed_fx)) == []
+    expired_fx = (1.10, {"quality": "observed", "observed_at": "2020-01-02T00:00:00+00:00"})
+    assert engine.evaluate(now=now, db=MockSession(fossil_price=1.40, fx_row=expired_fx)) == []
+
+
+def test_evaluate_uses_market_snapshot_fx_rate_and_records_metadata(now: datetime) -> None:
+    fx_row = (1.0, {"quality": "observed", "observed_at": "2026-04-23T11:00:00+00:00"})
+    session = MockSession(
+        fossil_price=1.40,
+        carbon_row=(80.0, {"quality": "observed", "observed_at": "2026-04-23T11:00:00+00:00"}),
+        fx_row=fx_row,
+    )
+    engine = TippingPointEngine()
+
+    events = engine.evaluate(now=now, db=session)
+
+    hefa_event = _event_for_pathway(events, "hefa")
+    assert hefa_event is not None
+    assert hefa_event.metadata_["usd_per_eur"] == 1.0
+    expected = get_pathway_cost("hefa", 1.0).midpoint_usd_per_l - 80.0 * 1.0 * 0.0025
+    assert hefa_event.saf_effective_price == pytest.approx(round(expected, 4), abs=1e-4)

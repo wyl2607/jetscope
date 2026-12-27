@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.services.analysis.fx import AnalysisFx
+
 
 class PolicyTarget(BaseModel):
     year: int
@@ -43,3 +45,4 @@ class EuEtsPressureResponse(BaseModel):
     points: list[EuEtsPressurePoint]
     source: EuEtsPressureSource
     signal: EuEtsPressureSignal
+    fx: AnalysisFx

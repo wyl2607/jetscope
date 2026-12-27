@@ -19,6 +19,7 @@ from app.services.analysis.dashboard_contracts import (
     build_eu_reserve_signal_response,
     build_tipping_point_response,
 )
+from app.services.analysis.fx import resolve_analysis_fx
 from app.services.analysis.pathway_costs import DEFAULT_ANALYSIS_PATHWAY_KEY, get_pathway_cost
 from app.services.analysis.tipping_point import TippingPointEngine
 from app.services.ai_research.signals import SignalRepository
@@ -40,13 +41,16 @@ def get_tipping_point_analysis(
         "none",
         description="EU ETS SAF allowances (Directive 2003/87/EC Art. 3c(6)): none, statutory per-pathway rate, or 100 % at remote airports",
     ),
+    db: Session = Depends(get_db),
 ) -> TippingPointResponse:
+    fx = resolve_analysis_fx(db)
     return build_tipping_point_response(
         fossil_jet_usd_per_l=fossil_jet_usd_per_l,
         carbon_price_eur_per_t=carbon_price_eur_per_t,
         subsidy_usd_per_l=subsidy_usd_per_l,
         blend_rate_pct=blend_rate_pct,
         saf_allowance=saf_allowance,
+        fx=fx,
     )
 
 
@@ -63,7 +67,9 @@ def get_airline_decision_analysis(
         "none",
         description="EU ETS SAF allowances (Directive 2003/87/EC Art. 3c(6)): none, statutory per-pathway rate, or 100 % at remote airports",
     ),
+    db: Session = Depends(get_db),
 ) -> AirlineDecisionResponse:
+    fx = resolve_analysis_fx(db)
     try:
         pathway = get_pathway_cost(pathway_key)
     except KeyError as exc:
@@ -81,6 +87,7 @@ def get_airline_decision_analysis(
         labor_cost_impact_eur_m=labor_cost_impact_eur_m,
         extra_fuel_cost_eur_m=extra_fuel_cost_eur_m,
         saf_allowance=saf_allowance,
+        fx=fx,
     )
 
 

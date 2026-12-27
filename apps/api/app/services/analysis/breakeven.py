@@ -31,15 +31,17 @@ def compute_tipping_point(
     subsidy_usd_per_l: float,
     blend_rate_pct: float,
     pathway_key: str = "hefa",
+    usd_per_eur: float = EUR_TO_USD,
 ) -> TippingPointAssessment:
-    pathway = get_pathway_cost(pathway_key)
-    carbon_credit = carbon_credit_usd_per_l(carbon_price_eur_per_t)
+    pathway = get_pathway_cost(pathway_key, usd_per_eur)
+    carbon_credit = carbon_credit_usd_per_l(carbon_price_eur_per_t, usd_per_eur)
     effective_support = (subsidy_usd_per_l + carbon_credit) * (blend_rate_pct / 100.0)
     net_saf_cost = effective_saf_cost(
         pathway_key,
         carbon_price_eur_per_t=carbon_price_eur_per_t,
         subsidy_usd_per_l=subsidy_usd_per_l,
         blend_rate_pct=blend_rate_pct,
+        usd_per_eur=usd_per_eur,
     )
     crossover = compute_crossover(
         clean_cost=net_saf_cost,

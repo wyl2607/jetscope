@@ -31,9 +31,12 @@ class SafMarketReference:
     source_name: str
     source_url: str
 
+    def saf_usd_per_l_at(self, usd_per_eur: float = EUR_TO_USD) -> float:
+        return self.saf_eur_per_t / JET_LITRES_PER_TONNE * usd_per_eur
+
     @property
     def saf_usd_per_l(self) -> float:
-        return self.saf_eur_per_t / JET_LITRES_PER_TONNE * EUR_TO_USD
+        return self.saf_usd_per_l_at()
 
 
 def latest_saf_market_reference() -> SafMarketReference | None:
@@ -59,9 +62,9 @@ def latest_saf_market_reference() -> SafMarketReference | None:
     return max(references, key=lambda ref: ref.published_at, default=None)
 
 
-def saf_buyer_cost_usd_per_l(pathway_key: str) -> tuple[float, str]:
+def saf_buyer_cost_usd_per_l(pathway_key: str, usd_per_eur: float = EUR_TO_USD) -> tuple[float, str]:
     """What an airline pays per litre before carbon, and on what basis."""
     reference = latest_saf_market_reference()
     if pathway_key == MARKET_REFERENCE_PATHWAY and reference is not None:
-        return reference.saf_usd_per_l, "market_reference"
-    return get_pathway_cost(pathway_key).midpoint_usd_per_l, "production_cost"
+        return reference.saf_usd_per_l_at(usd_per_eur), "market_reference"
+    return get_pathway_cost(pathway_key, usd_per_eur).midpoint_usd_per_l, "production_cost"

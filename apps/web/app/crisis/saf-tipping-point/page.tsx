@@ -436,6 +436,7 @@ export default async function SafTippingPointPage({
             )}
             sources={pathwayComparison.sourceByKey}
             projectJetReference={projectJetReference}
+            fx={pathwayComparison.fx}
           />
         ) : null}
       </Panel>

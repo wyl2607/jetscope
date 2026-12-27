@@ -146,6 +146,9 @@
             ],
             "title": "Fare Pass Through Pct"
           },
+          "fx": {
+            "$ref": "#/components/schemas/AnalysisFx"
+          },
           "generated_at": {
             "format": "date-time",
             "title": "Generated At",
@@ -231,9 +234,60 @@
           "probabilities",
           "signal",
           "saf_premium_pct",
-          "saf_premium_basis"
+          "saf_premium_basis",
+          "fx"
         ],
         "title": "AirlineDecisionResponse",
+        "type": "object"
+      },
+      "AnalysisFx": {
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "basis": {
+            "enum": [
+              "observed",
+              "assumption"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "live",
+              "stale",
+              "missing"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "usd_per_eur": {
+            "exclusiveMinimum": 0.0,
+            "title": "Usd Per Eur",
+            "type": "number"
+          }
+        },
+        "required": [
+          "usd_per_eur",
+          "status",
+          "basis",
+          "source"
+        ],
+        "title": "AnalysisFx",
         "type": "object"
       },
       "ConsumptionAssumptions": {
@@ -684,6 +738,9 @@
       },
       "EuEtsPressureResponse": {
         "properties": {
+          "fx": {
+            "$ref": "#/components/schemas/AnalysisFx"
+          },
           "generated_at": {
             "format": "date-time",
             "title": "Generated At",
@@ -718,7 +775,8 @@
           "inputs",
           "points",
           "source",
-          "signal"
+          "signal",
+          "fx"
         ],
         "title": "EuEtsPressureResponse",
         "type": "object"
@@ -2544,6 +2602,9 @@
             "title": "Fossil Jet Usd Per L",
             "type": "number"
           },
+          "fx": {
+            "$ref": "#/components/schemas/AnalysisFx"
+          },
           "generated_at": {
             "format": "date-time",
             "title": "Generated At",
@@ -2576,7 +2637,8 @@
           "fossil_jet_usd_per_l",
           "rows",
           "carbon_sweep",
-          "signal"
+          "signal",
+          "fx"
         ],
         "title": "PathwayComparisonResponse",
         "type": "object"
@@ -4142,6 +4204,9 @@
             "title": "Effective Fossil Jet Usd Per L",
             "type": "number"
           },
+          "fx": {
+            "$ref": "#/components/schemas/AnalysisFx"
+          },
           "generated_at": {
             "format": "date-time",
             "title": "Generated At",
@@ -4201,7 +4266,8 @@
           "effective_fossil_jet_usd_per_l",
           "pathways",
           "signal",
-          "signal_basis"
+          "signal_basis",
+          "fx"
         ],
         "title": "TippingPointResponse",
         "type": "object"

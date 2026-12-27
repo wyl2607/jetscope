@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 from app.schemas.market import SourceStatus
 from app.schemas.reserves import ReserveSignalResponse
+from app.services.analysis.fx import AnalysisFx
 
 
 BreakevenStatus = Literal["uneconomic", "inflection", "marginal_switch", "dominant"]
@@ -132,6 +133,7 @@ class TippingPointResponse(BaseModel):
     saf_allowance: SafAllowanceBasis | None = None
     signal: TippingPointSignal
     signal_basis: SafCostBasis
+    fx: AnalysisFx
 
 
 class AirlineDecisionInputs(BaseModel):
@@ -159,6 +161,7 @@ class AirlineDecisionResponse(BaseModel):
     labor_cost_impact_eur_m: float | None = None
     extra_fuel_cost_eur_m: float | None = None
     residual_fuel_cost_exposure: float | None = None
+    fx: AnalysisFx
 
 
 class TippingEventResponse(BaseModel):
@@ -253,3 +256,4 @@ class PathwayComparisonResponse(BaseModel):
     rows: list[PathwayComparisonRow]
     carbon_sweep: list[PathwayCarbonSweepPoint]
     signal: PathwayComparisonSignal
+    fx: AnalysisFx
