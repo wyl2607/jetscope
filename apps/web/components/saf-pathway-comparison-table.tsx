@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { FigureValue } from '@/components/figure-value';
 import { esgSafEconomicsHref } from '@/lib/esg-saf-economics';
-import { derived, formatFigure, observed, type Figure } from '@/lib/figure';
+import { assumed, formatFigure, type Figure } from '@/lib/figure';
 import { messagesFor } from '@/lib/i18n';
 import type { PathwayCostRow, PathwaySourceView } from '@/lib/pathways-read-model';
 
@@ -55,22 +55,13 @@ export function splitSpreadLabel(label: string): [string, string] {
 export function pathwayDetailsFromComparison(response: PathwayComparisonWire): PathwayDetailsByKey {
   return Object.fromEntries(
     response.rows.map((row) => {
-      const carbonReduction = response.generated_at
-        ? observed({
-            value: row.carbon_reduction_pct,
-            unit: '%',
-            sourceId: 'pathway-comparison',
-            asOf: response.generated_at,
-            precision: 0
-          })
-        : derived({
-            value: row.carbon_reduction_pct,
-            unit: '%',
-            sourceId: 'pathway-comparison',
-            asOf: null,
-            precision: 0,
-            method: 'SAF lifecycle carbon reduction from canonical pathway analysis input'
-          });
+      const carbonReduction = assumed({
+        value: row.carbon_reduction_pct,
+        unit: '%',
+        sourceId: 'pathway-comparison',
+        precision: 0,
+        method: '模型内置的生命周期减排假设，未附来源，不是实测'
+      });
       return [row.pathway_key, { carbonReduction, maturityLevel: row.maturity_level }];
     })
   );
@@ -123,7 +114,7 @@ export function SafPathwayComparisonTable({ spreadBase, pathways, selectedPathwa
               <th className="whitespace-normal py-3 pr-4" aria-label={spreadLabel}>
                 {spreadPrefix}<span className="block whitespace-nowrap">{spreadBracket}</span>
               </th>
-              {showSources ? <th className="py-3">来源可信度</th> : null}
+              {showSources ? <th className="min-w-48 py-3 md:min-w-0">来源可信度</th> : null}
               <th className="py-3">{economicsCopy.column}</th>
             </tr>
           </thead>
@@ -175,7 +166,7 @@ export function SafPathwayComparisonTable({ spreadBase, pathways, selectedPathwa
                     {assumed ? <><wbr /><span className="whitespace-nowrap">（假设）</span></> : null}
                   </td>
                   {showSources ? (
-                    <td className="py-3 pr-4">
+                    <td className="min-w-48 py-3 pr-4 md:min-w-0">
                       {sources?.[pathway.pathway_key] ? (
                         <div>
                           <div className="text-ink">

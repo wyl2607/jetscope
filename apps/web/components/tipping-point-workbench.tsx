@@ -162,6 +162,12 @@ export function TippingPointWorkbench({
   const blendSeed = figureControlSeed(liveDefaults.blendRatePct);
   const reserveSeed =
     figureControlSeed(liveDefaults.reserveWeeks) ?? figureControlSeed(initialReserveWeeks);
+  const reserveDefaultFigure =
+    liveDefaults.reserveWeeks.value != null ? liveDefaults.reserveWeeks : initialReserveWeeks;
+  const tippingAssumed =
+    liveDefaults.fossilJetUsdPerL.basis === 'assumption' ||
+    liveDefaults.carbonPriceEurPerT.basis === 'assumption';
+  const decisionAssumed = tippingAssumed || reserveDefaultFigure.basis === 'assumption';
 
   const [fossilJetUsdPerL, setFossilJetUsdPerL] = useState(() =>
     fossilSeed == null ? finiteNumber(searchParams.get('fuel'), Number.NaN, 0.1) : finiteNumber(searchParams.get('fuel'), fossilSeed, 0.1)
@@ -475,7 +481,7 @@ export function TippingPointWorkbench({
             />
           </label>
           <label className="text-xs uppercase tracking-[0.18em] text-muted">
-            {initialReserveWeeks.basis === 'assumption' ? '储备周数（假设）' : '储备周数'}
+            {reserveDefaultFigure.basis === 'assumption' ? '储备周数（假设）' : '储备周数'}
             <input
               className="mt-1 w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink transition hover:border-accent hover:bg-accent-soft"
               type="number"
@@ -582,27 +588,36 @@ export function TippingPointWorkbench({
             )
           )}
           pathways={pathways}
+          assumed={tippingAssumed}
         />
       </section>
       <section>
         <TippingPointSimulator
           tippingPoint={tippingPoint}
           decision={decision}
-          reserveWeeks={reserveWeeksFigure(reserveWeeks, liveDefaults.reserveWeeks.value != null ? liveDefaults.reserveWeeks : initialReserveWeeks)}
+          reserveWeeks={reserveWeeksFigure(reserveWeeks, reserveDefaultFigure)}
+          assumed={tippingAssumed}
+          decisionAssumed={decisionAssumed}
         />
       </section>
       <section>
         <AirlineDecisionMatrix
           decision={decision}
-          reserveWeeks={reserveWeeksFigure(reserveWeeks, liveDefaults.reserveWeeks.value != null ? liveDefaults.reserveWeeks : initialReserveWeeks)}
+          reserveWeeks={reserveWeeksFigure(reserveWeeks, reserveDefaultFigure)}
           pathwayKey={selectedPathwayKey}
+          assumed={decisionAssumed}
         />
       </section>
       <section>
-        <SafPathwayComparisonTable spreadBase="with_carbon" pathways={pathways} selectedPathwayKey={selectedPathwayKey} projectJetReference={projectJetReference} />
+        <SafPathwayComparisonTable spreadBase="with_carbon" pathways={pathways} selectedPathwayKey={selectedPathwayKey} projectJetReference={projectJetReference} assumed={tippingAssumed} />
       </section>
       <section>
-        <ScenarioCostStackChart tippingPoint={tippingPoint} selectedPathwayKey={selectedPathwayKey} />
+        <ScenarioCostStackChart
+          tippingPoint={tippingPoint}
+          selectedPathwayKey={selectedPathwayKey}
+          assumed={tippingAssumed}
+          jetAssumed={liveDefaults.fossilJetUsdPerL.basis === 'assumption'}
+        />
       </section>
     </div>
   );

@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SafPathwayComparisonTable, splitSpreadLabel } from '@/components/saf-pathway-comparison-table';
+import { SafPathwayComparisonTable, pathwayDetailsFromComparison, splitSpreadLabel } from '@/components/saf-pathway-comparison-table';
 import { esgSafJetReference } from '@/lib/esg-saf-economics';
 import { toPathwayCostRow } from '@/lib/pathways-read-model';
 
@@ -177,8 +177,10 @@ describe('SafPathwayComparisonTable', () => {
       />
     );
 
-    expect(getByText('来源可信度')).not.toBeNull();
-    expect(getByText(/market_feed/)).not.toBeNull();
+    const header = getByText('来源可信度');
+    expect(header).not.toBeNull();
+    expect(header).toHaveClass('min-w-48', 'md:min-w-0');
+    expect(getByText(/market_feed/).closest('td')).toHaveClass('min-w-48', 'md:min-w-0');
   });
 
   it('links the published source when a pathway has one', () => {
@@ -205,10 +207,11 @@ describe('SafPathwayComparisonTable', () => {
     );
   });
 
-  it('renders pathway attributes from mocked API data', async () => {
+  it('renders pathway attributes from mocked API data and labels CO2 reduction as a scenario assumption', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
+        generated_at: '2026-12-24T00:00:00Z',
         rows: [
           {
             pathway_key: 'hefa',
@@ -226,7 +229,27 @@ describe('SafPathwayComparisonTable', () => {
       expect(fetchMock.mock.calls.some(([url]) => String(url) === '/api/pathways/compare?fossil_jet_usd_per_l=1')).toBe(true);
     });
     expect(screen.getByText('73%')).toBeInTheDocument();
+    const co2Cell = screen.getByText('73%').closest('td')!;
+    expect(co2Cell).toHaveTextContent('情景假设');
+    expect(co2Cell.querySelector('[title]')).toHaveAttribute(
+      'title',
+      '模型内置的生命周期减排假设，未附来源，不是实测'
+    );
     expect(screen.getByText('商业化')).toBeInTheDocument();
+  });
+
+  it('always derives CO2 reduction as an assumption even when the response has generated_at', () => {
+    const details = pathwayDetailsFromComparison({
+      generated_at: '2026-12-24T00:00:00Z',
+      rows: [{ pathway_key: 'hefa', carbon_reduction_pct: 70, maturity_level: 'commercial' }]
+    });
+    expect(details.hefa.carbonReduction).toMatchObject({
+      value: 70,
+      unit: '%',
+      basis: 'assumption',
+      asOf: null,
+      method: '模型内置的生命周期减排假设，未附来源，不是实测'
+    });
   });
 
   describe('net cost rendering', () => {

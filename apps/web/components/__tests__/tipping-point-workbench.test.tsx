@@ -349,4 +349,150 @@ describe('TippingPointWorkbench', () => {
 
     expect(screen.getByText(/HEFA 采购参考价 1\.761 USD\/L/).textContent).toContain('扣除 ETS 配额补贴 0.235 USD/L（剩余价差的 50%）');
   });
+
+  const workbenchTippingPoint = {
+    generatedAt: '2026-12-27T10:00:00Z',
+    effectiveFossilJetUsdPerL: 1.3,
+    signal: 'fossil_still_advantaged',
+    inputs: { fossilJetUsdPerL: 1.2, carbonPriceEurPerT: 80, subsidyUsdPerL: 0.2, blendRatePct: 2 },
+    pathways: [
+      toPathwayCostRow(
+        {
+          pathway_key: 'hefa',
+          display_name: 'HEFA',
+          net_cost_low_usd_per_l: 1.8,
+          net_cost_high_usd_per_l: 2.2,
+          spread_low_pct: 10,
+          spread_high_pct: 20,
+          status: 'inflection'
+        },
+        { asOf: null, basis: 'assumption', method: 'test fixture' }
+      )
+    ]
+  };
+  const workbenchDecision = {
+    signal: 'incremental_adjustment',
+    probabilities: {
+      raise_fares: 0.4,
+      cut_capacity: 0.3,
+      buy_spot_saf: 0.2,
+      sign_long_term_offtake: 0.25,
+      ground_routes: 0.08
+    }
+  };
+  const observedFuel = observed({
+    value: 1.2,
+    unit: 'USD/L',
+    sourceId: 'test-live-fuel',
+    asOf: '2026-09-23T08:00:00Z',
+    precision: 2
+  });
+  const observedCarbon = observed({
+    value: 80,
+    unit: 'EUR/t',
+    sourceId: 'test-live-carbon',
+    asOf: '2026-09-23T08:00:00Z',
+    precision: 2
+  });
+  const observedReserve = observed({
+    value: 3,
+    unit: 'weeks',
+    sourceId: 'test-live-reserve',
+    asOf: '2026-09-23T08:00:00Z',
+    precision: 1
+  });
+
+  it('propagates assumed fuel and carbon defaults to the price chart, simulator, cost chart and path table', () => {
+    render(
+      <TippingPointWorkbench
+        initialTippingPoint={workbenchTippingPoint}
+        initialDecision={workbenchDecision}
+        initialReserveWeeks={testReserve}
+        liveDefaults={testLiveDefaults}
+      />
+    );
+
+    const priceSection = screen.getByText('化石航油现货', { selector: 'p' }).closest('section')!;
+    expect(priceSection).toHaveTextContent('需复核（含假设输入）');
+    expect(priceSection).toHaveTextContent('（假设）');
+
+    const pathRow = screen.getByRole('link', { name: /HEFA · 项目经济性/ }).closest('tr')!;
+    expect(pathRow.querySelectorAll('td')[4]).toHaveTextContent('需复核（含假设输入）');
+    expect(pathRow.querySelectorAll('td')[5]).toHaveTextContent('（假设）');
+
+    const costSection = screen.getByText('情景成本堆栈').closest('section')!;
+    expect(costSection).toHaveTextContent('$2.00/L（假设）');
+    expect(costSection).toHaveTextContent('假设输入，不是观察到的市场价格');
+
+    expect(screen.getAllByText('需复核（含假设输入）').length).toBeGreaterThanOrEqual(4);
+    expect(screen.getAllByText('概率基于假设输入计算')).toHaveLength(2);
+    const matrix = screen.getByText('航司决策矩阵').closest('section')!;
+    expect(matrix).toHaveTextContent('需复核（含假设输入）');
+    expect(matrix).toHaveTextContent('概率基于假设输入计算');
+  });
+
+  it('passes decisionAssumed for an assumed reserve without marking tipping artifacts as assumed', () => {
+    render(
+      <TippingPointWorkbench
+        initialTippingPoint={workbenchTippingPoint}
+        initialDecision={workbenchDecision}
+        initialReserveWeeks={testReserve}
+        liveDefaults={{
+          ...testLiveDefaults,
+          fossilJetUsdPerL: observedFuel,
+          carbonPriceEurPerT: observedCarbon,
+          reserveWeeks: testReserve
+        }}
+      />
+    );
+
+    const priceSection = screen.getByText('化石航油现货', { selector: 'p' }).closest('section')!;
+    expect(priceSection).not.toHaveTextContent('需复核（含假设输入）');
+
+    const pathRow = screen.getByRole('link', { name: /HEFA · 项目经济性/ }).closest('tr')!;
+    expect(pathRow.querySelectorAll('td')[4]).toHaveTextContent('inflection');
+    expect(pathRow.querySelectorAll('td')[5]).not.toHaveTextContent('（假设）');
+
+    const costSection = screen.getByText('情景成本堆栈').closest('section')!;
+    expect(costSection).not.toHaveTextContent('（假设）');
+
+    const matrix = screen.getByText('航司决策矩阵').closest('section')!;
+    expect(matrix).toHaveTextContent('需复核（含假设输入）');
+    expect(matrix).toHaveTextContent('概率基于假设输入计算');
+    const simulator = screen.getByText('航司响应概率').parentElement!;
+    expect(simulator).toHaveTextContent('概率基于假设输入计算');
+    expect(screen.getAllByText('需复核（含假设输入）')).toHaveLength(1);
+  });
+
+  it.each(['fuel', 'carbon'] as const)('propagates an assumed %s default to tipping and decision artifacts', (assumedInput) => {
+    render(
+      <TippingPointWorkbench
+        initialTippingPoint={workbenchTippingPoint}
+        initialDecision={workbenchDecision}
+        initialReserveWeeks={observedReserve}
+        liveDefaults={{
+          ...testLiveDefaults,
+          fossilJetUsdPerL: assumedInput === 'fuel' ? testLiveDefaults.fossilJetUsdPerL : observedFuel,
+          carbonPriceEurPerT: assumedInput === 'carbon' ? testLiveDefaults.carbonPriceEurPerT : observedCarbon,
+          reserveWeeks: observedReserve
+        }}
+      />
+    );
+
+    const priceSection = screen.getByText('化石航油现货', { selector: 'p' }).closest('section')!;
+    expect(priceSection).toHaveTextContent('需复核（含假设输入）');
+    expect(priceSection).toHaveTextContent('（假设）');
+
+    const pathRow = screen.getByRole('link', { name: /HEFA · 项目经济性/ }).closest('tr')!;
+    expect(pathRow.querySelectorAll('td')[4]).toHaveTextContent('需复核（含假设输入）');
+    expect(pathRow.querySelectorAll('td')[5]).toHaveTextContent('（假设）');
+
+    const costSection = screen.getByText('情景成本堆栈').closest('section')!;
+    expect(costSection).toHaveTextContent('$2.00/L（假设）');
+
+    const matrix = screen.getByText('航司决策矩阵').closest('section')!;
+    expect(matrix).toHaveTextContent('需复核（含假设输入）');
+    expect(matrix).toHaveTextContent('概率基于假设输入计算');
+    expect(screen.getAllByText('概率基于假设输入计算')).toHaveLength(2);
+  });
 });
