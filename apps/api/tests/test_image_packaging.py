@@ -16,10 +16,14 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[3]
 API_ROOT = REPO_ROOT / "apps" / "api"
 DOCKERFILE = API_ROOT / "Dockerfile"
-LOCAL_TOP_LEVEL_PACKAGES = {"app", "adapters", "models", "constants"}
 
 
-def _copy_docker_sources(dockerfile_text: str, image_root: Path) -> None:
+def _copy_docker_sources(
+    dockerfile_text: str,
+    image_root: Path,
+    *,
+    repo_root: Path = REPO_ROOT,
+) -> None:
     """Materialize the Dockerfile COPY instructions under a simulated /app."""
     for raw_line in dockerfile_text.splitlines():
         line = raw_line.strip()
@@ -29,7 +33,7 @@ def _copy_docker_sources(dockerfile_text: str, image_root: Path) -> None:
         if len(parts) != 3 or parts[1] in {"requirements.txt", "apps/api/requirements.txt"}:
             continue
 
-        source = REPO_ROOT / parts[1].removesuffix("/")
+        source = repo_root / parts[1].removesuffix("/")
         target = parts[2].removesuffix("/")
         target_path = image_root / target.removeprefix("/app/").removeprefix("/app")
         if target in {".", "./", "/app", "/app/"}:
@@ -43,21 +47,15 @@ def _copy_docker_sources(dockerfile_text: str, image_root: Path) -> None:
             shutil.copy2(source, target_path)
 
 
-def _local_import_roots(image_root: Path) -> set[str]:
+def _local_import_roots(api_root: Path) -> set[str]:
     return {
-        path.name
-        for path in image_root.iterdir()
+        path.name for path in api_root.iterdir()
         if path.is_dir() and (path / "__init__.py").exists()
-    } | {path.stem for path in image_root.glob("*.py")}
+    } | {path.stem for path in api_root.glob("*.py")}
 
 
-def _assert_local_imports_are_packaged(image_root: Path) -> None:
-    roots = _local_import_roots(image_root)
-    assert LOCAL_TOP_LEVEL_PACKAGES <= roots, (
-        "Dockerfile does not copy all local import roots: "
-        f"missing={sorted(LOCAL_TOP_LEVEL_PACKAGES - roots)}"
-    )
-
+def _assert_local_imports_are_packaged(image_root: Path, api_root: Path) -> None:
+    local_roots = _local_import_roots(api_root)
     missing: list[str] = []
     for source_path in image_root.rglob("*.py"):
         tree = ast.parse(source_path.read_text(), filename=str(source_path))
@@ -68,7 +66,7 @@ def _assert_local_imports_are_packaged(image_root: Path) -> None:
             elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
                 imported_roots.add(node.module.split(".", 1)[0])
 
-        for root in sorted(imported_roots & LOCAL_TOP_LEVEL_PACKAGES):
+        for root in sorted(imported_roots & local_roots):
             package_path = image_root / root
             module_path = image_root / f"{root}.py"
             if not ((package_path / "__init__.py").exists() or module_path.exists()):
@@ -77,9 +75,15 @@ def _assert_local_imports_are_packaged(image_root: Path) -> None:
     assert not missing, "local imports are missing from the simulated image: " + ", ".join(missing)
 
 
-def _materialize_and_check(dockerfile_text: str, image_root: Path) -> None:
-    _copy_docker_sources(dockerfile_text, image_root)
-    _assert_local_imports_are_packaged(image_root)
+def _materialize_and_check(
+    dockerfile_text: str,
+    image_root: Path,
+    *,
+    repo_root: Path = REPO_ROOT,
+    api_root: Path = API_ROOT,
+) -> None:
+    _copy_docker_sources(dockerfile_text, image_root, repo_root=repo_root)
+    _assert_local_imports_are_packaged(image_root, api_root)
 
 
 def test_dockerfile_copies_lazy_reserve_imports_and_imports_from_simulated_image(tmp_path):
@@ -110,7 +114,7 @@ def test_dockerfile_copies_lazy_reserve_imports_and_imports_from_simulated_image
     assert result.returncode == 0, result.stderr
 
 
-@pytest.mark.parametrize("missing_package", sorted(LOCAL_TOP_LEVEL_PACKAGES - {"app"}))
+@pytest.mark.parametrize("missing_package", ["adapters", "models", "constants"])
 def test_packaging_check_fails_when_a_required_copy_is_removed(tmp_path, missing_package):
     dockerfile_text = "\n".join(
         line
@@ -119,5 +123,40 @@ def test_packaging_check_fails_when_a_required_copy_is_removed(tmp_path, missing
     )
     image_root = tmp_path / "app"
     image_root.mkdir()
-    with pytest.raises(AssertionError, match="local import roots"):
+    with pytest.raises(AssertionError, match="local imports are missing"):
         _materialize_and_check(dockerfile_text, image_root)
+
+
+def test_packaging_check_finds_delayed_import_of_new_local_package(tmp_path):
+    repo_root = tmp_path / "repo"
+    api_root = repo_root / "apps" / "api"
+    app_root = api_root / "app"
+    new_package_root = api_root / "newpkg"
+    app_root.mkdir(parents=True)
+    new_package_root.mkdir()
+    (app_root / "__init__.py").write_text(
+        "def load_new_package():\n"
+        "    import newpkg\n"
+        "    return newpkg.VALUE\n"
+    )
+    (new_package_root / "__init__.py").write_text("VALUE = 1\n")
+
+    dockerfile_text = "COPY apps/api/app ./app\n"
+    missing_image_root = tmp_path / "missing" / "app"
+    missing_image_root.mkdir(parents=True)
+    with pytest.raises(AssertionError, match="local imports are missing"):
+        _materialize_and_check(
+            dockerfile_text,
+            missing_image_root,
+            repo_root=repo_root,
+            api_root=api_root,
+        )
+
+    complete_image_root = tmp_path / "complete" / "app"
+    complete_image_root.mkdir(parents=True)
+    _materialize_and_check(
+        f"{dockerfile_text}COPY apps/api/newpkg ./newpkg\n",
+        complete_image_root,
+        repo_root=repo_root,
+        api_root=api_root,
+    )
