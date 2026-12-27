@@ -413,18 +413,28 @@ test('scenario pages never stamp default analysis timestamps as fresh data', asy
   );
   assert.match(
     primarySource,
-    /asOf:\s*usingDefaultDecision\s*\?\s*null\s*:\s*airlineDecision\.generated_at/,
-    'apps/web/app/scenarios/page.tsx must suppress the default decision timestamp'
+    /const\s+hasTippingAssumption\s*=\s*initialAnalysis\.assumedInputs\.some\(\s*\(\s*input\s*\)\s*=>\s*input\s*===\s*['"]jet['"]\s*\|\|\s*input\s*===\s*['"]carbon['"]\s*\)/,
+    'apps/web/components/scenarios-page.tsx must derive tipping assumptions from assumed jet or carbon inputs'
   );
   assert.match(
     primarySource,
-    /basis:\s*usingDefaultTippingPoint\s*\?\s*'assumption'\s*:\s*'derived'/,
-    'apps/web/app/scenarios/page.tsx must label default tipping-point values as assumptions'
+    /asOf:\s*hasTippingAssumption\s*\|\|\s*usingDefaultTippingPoint\s*\?\s*null\s*:\s*tippingPoint\.generated_at/,
+    'apps/web/components/scenarios-page.tsx must suppress tipping-point timestamps for assumed or default inputs'
   );
   assert.match(
     primarySource,
-    /basis:\s*usingDefaultDecision\s*\?\s*'assumption'\s*:\s*'derived'/,
-    'apps/web/app/scenarios/page.tsx must label default decision values as assumptions'
+    /basis:\s*hasTippingAssumption\s*\|\|\s*usingDefaultTippingPoint\s*\?\s*'assumption'\s*:\s*'derived'/,
+    'apps/web/components/scenarios-page.tsx must label assumed or default tipping-point values as assumptions'
+  );
+  assert.match(
+    primarySource,
+    /asOf:\s*usingDefaultDecision\s*\|\|\s*initialAnalysis\.assumedInputs\.length\s*\?\s*null\s*:\s*airlineDecision\.generated_at/,
+    'apps/web/components/scenarios-page.tsx must suppress decision timestamps for default or assumed inputs'
+  );
+  assert.match(
+    primarySource,
+    /basis:\s*usingDefaultDecision\s*\|\|\s*initialAnalysis\.assumedInputs\.length\s*\?\s*'assumption'\s*:\s*'derived'/,
+    'apps/web/components/scenarios-page.tsx must label default or assumed decision values as assumptions'
   );
 });
 

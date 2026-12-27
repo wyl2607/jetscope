@@ -4,6 +4,8 @@ import { formatFigure } from '@/lib/figure';
 type Props = {
   tippingPoint: TippingPointReadModel | null;
   selectedPathwayKey: string;
+  assumed?: boolean;
+  jetAssumed?: boolean;
 };
 
 const barColors: Record<string, string> = {
@@ -19,7 +21,7 @@ function midpoint(low: number, high: number): number { // figure-contract-lint-i
   return (low + high) / 2;
 }
 
-export function ScenarioCostStackChart({ tippingPoint, selectedPathwayKey }: Props) {
+export function ScenarioCostStackChart({ tippingPoint, selectedPathwayKey, assumed = false, jetAssumed = false }: Props) {
   if (!tippingPoint || tippingPoint.pathways.length === 0) {
     return (
       <section className="rounded-2xl border border-line bg-surface/90 p-5">
@@ -55,7 +57,7 @@ export function ScenarioCostStackChart({ tippingPoint, selectedPathwayKey }: Pro
       key: 'fossil',
       label: '化石航油现货',
       value: fossilSpot,
-      hint: '观察到的市场价格',
+      hint: jetAssumed ? '假设输入，不是观察到的市场价格' : '观察到的市场价格',
     },
     {
       key: 'effective',
@@ -67,7 +69,7 @@ export function ScenarioCostStackChart({ tippingPoint, selectedPathwayKey }: Pro
       key: selectedPathway.pathway_key,
       label: `${selectedPathway.display_name} 中点`,
       value: selectedMidpoint,
-      hint: `净成本区间 ${formatFigure(selectedPathway.netCostLow)}–${formatFigure(selectedPathway.netCostHigh)}`,
+      hint: `净成本区间 ${formatFigure(selectedPathway.netCostLow)}–${formatFigure(selectedPathway.netCostHigh)}${assumed ? '（假设）' : ''}`,
     }
   ];
 
@@ -91,7 +93,7 @@ export function ScenarioCostStackChart({ tippingPoint, selectedPathwayKey }: Pro
                 <div className="text-xs text-muted">{row.hint}</div>
               </div>
               <div className="font-mono text-ink">
-                {row.value == null ? '—' : `$${row.value.toFixed(2)}/L`}
+                {row.value == null ? '—' : `$${row.value.toFixed(2)}/L${(assumed && row.key !== 'fossil' || jetAssumed && row.key === 'fossil') ? '（假设）' : ''}`}
               </div>
             </div>
             <div className="mt-3 h-3 overflow-hidden rounded-full bg-line">

@@ -409,6 +409,7 @@ export async function DashboardPage({ locale }: { locale: Locale }) {
           }
         >
           <SafPathwayComparisonTable
+            spreadBase="spot"
             selectedPathwayKey="hefa"
             pathways={pathwayComparison.rows.map((row) =>
               toPathwayCostRow(

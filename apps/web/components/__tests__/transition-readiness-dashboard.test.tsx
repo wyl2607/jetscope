@@ -37,6 +37,7 @@ function stubReadinessFetches() {
 }
 
 const baseProps = {
+  assumedInputs: [] as const,
   initialTippingPoint: {
     generated_at: null,
     signal: 'fossil_still_advantaged',
@@ -71,6 +72,7 @@ describe('TransitionReadinessDashboard', () => {
   it('renders without crashing', () => {
     const { container } = render(
       <TransitionReadinessDashboard
+        assumedInputs={[]}
         initialTippingPoint={{
           generated_at: new Date().toISOString(),
           signal: 'inflection',
@@ -148,6 +150,10 @@ describe('TransitionReadinessDashboard', () => {
     );
 
     expect(container.firstChild).not.toBeNull();
+    expect(screen.getByRole('columnheader', { name: '价差（对比含碳成本航油）' })).toBeInTheDocument();
+    expect(container.textContent).not.toContain('价差（对比航油现价）');
+    expect(screen.getByText('最优路径').closest('article')).toHaveTextContent('价差（对比含碳成本航油） 8.0% 至 15.0%');
+    expect(screen.getByText('最接近临界点').parentElement?.parentElement).toHaveTextContent('当前价差（对比含碳成本航油） 8.0% 至 15.0%');
   });
 
   it('loads pathway metadata from the existing comparison API', async () => {
@@ -182,6 +188,7 @@ describe('TransitionReadinessDashboard', () => {
 
     render(
       <TransitionReadinessDashboard
+        assumedInputs={[]}
         initialTippingPoint={{
           generated_at: null,
           signal: 'fossil_still_advantaged',

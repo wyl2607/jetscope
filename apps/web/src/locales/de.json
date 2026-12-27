@@ -1,5 +1,7 @@
 {
   "saf_project_economics": {
+    "spread_with_carbon": "Aufschlag (ggü. Kerosin inkl. CO₂-Kosten)",
+    "spread_spot": "Aufschlag (ggü. Kerosin-Spotpreis)",
     "column": "Projektwirtschaftlichkeit (esg)",
     "link": "Projektwirtschaftlichkeit (esg) ↗",
     "external_model": "Externes Modell: LCOS, NPV, IRR und Amortisation sind Schätzungen mit esgs eigenen Projektannahmen. EU-ETS-Nullbewertung und SAF-Zuteilungen für Fluggesellschaften fließen nicht in Produzentenerlöse ein.",
@@ -1013,6 +1015,7 @@
     }
   },
   "scenarios": {
+    "analysis_unavailable": "Analyseergebnis derzeit nicht verfügbar",
     "meta_title": "Szenario-Workbench",
     "meta_description": "Deutsche JetScope-Ansicht für gespeicherte SAF-Übergangsannahmen, Marktkontext, Risikosignale und geschützte Schreibgrenzen.",
     "eyebrow": "Szenarioprüfung",
@@ -1030,7 +1033,10 @@
       "saf_advantaged": "SAF ist im Vorteil",
       "switch_window": "Wechselfenster offen",
       "fossil_advantaged": "SAF bleibt unwirtschaftlich",
-      "needs_review": "Prüfung nötig"
+      "needs_review": "Prüfung nötig",
+      "needs_review_assumed": "Prüfung nötig (mit Annahmen)",
+      "assumed_hint": "{inputs}; die übrigen Eingaben sind veröffentlicht. Vor einer Entscheidung prüfen.",
+      "assumed_hint_all": "{inputs}; vor einer Entscheidung prüfen."
     },
     "data_posture": {
       "label": "Datenlage",
@@ -1046,7 +1052,8 @@
       "switch_window": "Wechselfenster offen",
       "capacity_stress": "Kapazitätsdruck dominant",
       "incremental": "Schrittweise Anpassung",
-      "needs_review": "Prüfung nötig"
+      "needs_review": "Prüfung nötig",
+      "needs_review_assumed": "Prüfung nötig (mit Annahmen)"
     },
     "reserve": {
       "label": "Reserveabdeckung",
@@ -1176,8 +1183,19 @@
     "source_dashboard_live": "Markt-Snapshot-API (Quellenstatus, Konfidenz, Fallback-Rate und Aktualität)",
     "source_tipping_fallback": "Kipppunktanalyse nicht erreichbar; es werden eingebaute Szenarioannahmen verwendet",
     "source_tipping_live": "Kipppunktanalyse (SAF-Kostensignal aus Markteingaben abgeleitet)",
+    "assumed_inputs": {
+      "jet": "Kerosinpreis",
+      "carbon": "CO₂-Preis",
+      "reserve": "Reserveabdeckung",
+      "subsidy": "Förderung",
+      "weeks": "Wochen",
+      "item": "{input}: Annahme {value}",
+      "separator": ", "
+    },
+    "source_tipping_assumed": "Kipppunktanalyse liegt vor; {inputs}. Vor einer Entscheidung prüfen.",
     "source_airline_fallback": "Airline-Entscheidungsanalyse nicht erreichbar; es werden eingebaute Szenarioannahmen verwendet",
     "source_airline_live": "Airline-Entscheidungsanalyse (Handlungswahrscheinlichkeiten aus Markt- und Reserveeingaben abgeleitet)",
+    "source_airline_assumed": "Airline-Entscheidungsanalyse liegt vor; {inputs}. Vor einer Entscheidung prüfen.",
     "source_reserve_live": "Reservesignal ({source})",
     "source_reserve_fallback": "Reservesignal nicht verfügbar; es wird eine editierbare Wochenannahme verwendet",
     "source_store": "Lokaler Szenariospeicher (gespeicherte Teamannahmen, keine Marktmessung)",

@@ -599,7 +599,7 @@ export function TippingPointWorkbench({
         />
       </section>
       <section>
-        <SafPathwayComparisonTable pathways={pathways} selectedPathwayKey={selectedPathwayKey} projectJetReference={projectJetReference} />
+        <SafPathwayComparisonTable spreadBase="with_carbon" pathways={pathways} selectedPathwayKey={selectedPathwayKey} projectJetReference={projectJetReference} />
       </section>
       <section>
         <ScenarioCostStackChart tippingPoint={tippingPoint} selectedPathwayKey={selectedPathwayKey} />

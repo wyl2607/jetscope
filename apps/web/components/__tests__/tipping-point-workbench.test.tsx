@@ -79,6 +79,8 @@ describe('TippingPointWorkbench', () => {
     );
 
     expect(container.firstChild).not.toBeNull();
+    expect(screen.getByRole('columnheader', { name: '价差（对比含碳成本航油）' })).toBeInTheDocument();
+    expect(container.textContent).not.toContain('价差（对比航油现价）');
   });
 
   it('keeps external project pricing on the market reference when fuel and airline policy controls change', () => {

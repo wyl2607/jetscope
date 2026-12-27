@@ -1,5 +1,7 @@
 {
   "saf_project_economics": {
+    "spread_with_carbon": "Spread (vs jet incl. carbon cost)",
+    "spread_spot": "Spread (vs spot jet price)",
     "column": "Project economics (esg)",
     "link": "Project economics (esg) ↗",
     "external_model": "External model: LCOS, NPV, IRR and payback are estimated using esg’s own project assumptions. Airline EU ETS zero-rating and SAF allowances are excluded from producer revenue.",
@@ -1012,6 +1014,7 @@
     }
   },
   "scenarios": {
+    "analysis_unavailable": "Analysis result temporarily unavailable",
     "meta_title": "Scenario Workbench",
     "meta_description": "English JetScope scenario review surface for saved assumptions, market context, risk signals, and protected write boundaries.",
     "eyebrow": "Scenario review",
@@ -1029,7 +1032,10 @@
       "saf_advantaged": "SAF is advantaged",
       "switch_window": "Switch window opening",
       "fossil_advantaged": "SAF is still uneconomic",
-      "needs_review": "Needs review"
+      "needs_review": "Needs review",
+      "needs_review_assumed": "Needs review (assumed inputs)",
+      "assumed_hint": "{inputs}; other inputs are published. Review before deciding.",
+      "assumed_hint_all": "{inputs}; review before deciding."
     },
     "data_posture": {
       "label": "Data posture",
@@ -1045,7 +1051,8 @@
       "switch_window": "Switch window opening",
       "capacity_stress": "Capacity stress dominant",
       "incremental": "Incremental adjustment",
-      "needs_review": "Needs review"
+      "needs_review": "Needs review",
+      "needs_review_assumed": "Needs review (assumed inputs)"
     },
     "reserve": {
       "label": "Reserve coverage",
@@ -1175,8 +1182,19 @@
     "source_dashboard_live": "Market snapshot API (source posture, confidence, fallback rate, and freshness)",
     "source_tipping_fallback": "Tipping-point analysis unavailable; built-in scenario assumptions are being used",
     "source_tipping_live": "Tipping-point analysis API (SAF cost signal derived from market inputs)",
+    "assumed_inputs": {
+      "jet": "Jet price",
+      "carbon": "Carbon price",
+      "reserve": "Reserve coverage",
+      "subsidy": "Subsidy",
+      "weeks": "weeks",
+      "item": "{input} assumes {value}",
+      "separator": ", "
+    },
+    "source_tipping_assumed": "Tipping-point analysis returned; {inputs}. Review before deciding.",
     "source_airline_fallback": "Airline-decision analysis unavailable; built-in scenario assumptions are being used",
     "source_airline_live": "Airline-decision analysis API (action probabilities derived from market and reserve inputs)",
+    "source_airline_assumed": "Airline-decision analysis returned; {inputs}. Review before deciding.",
     "source_reserve_live": "Reserve signal ({source})",
     "source_reserve_fallback": "Reserve signal unavailable; an editable week-count assumption is being used",
     "source_store": "Local scenario store (saved team assumptions, not market observations)",
