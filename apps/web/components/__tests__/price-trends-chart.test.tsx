@@ -25,6 +25,25 @@ function historyWith(change30d: number | null, quality: string | null = null) {
   };
 }
 
+function historyWithPoints(points: Array<{ as_of: string; value: number }>) {
+  const latest = points[points.length - 1];
+  return {
+    metrics: {
+      jet_eu_proxy_usd_per_l: {
+        metric_key: 'jet_eu_proxy_usd_per_l',
+        unit: 'USD/L',
+        latest_value: latest?.value ?? null,
+        latest_as_of: latest?.as_of ?? null,
+        change_pct_1d: null,
+        change_pct_7d: null,
+        change_pct_30d: 0.31,
+        quality: 'observed',
+        points
+      }
+    }
+  };
+}
+
 describe('PriceTrendsChart', () => {
   it('renders without crashing', () => {
     const asOf = new Date().toISOString();
@@ -115,5 +134,73 @@ describe('PriceTrendsChart', () => {
     expect(card?.textContent).toContain('—');
     expect(card?.textContent).toContain('不足 30 日历史');
     expect(card?.textContent).not.toContain('0.00%');
+  });
+
+  it.each([
+    {
+      locale: 'zh' as const,
+      start: '2026/11/23',
+      end: '2026/12/22',
+      change: '窗口内变化 +2.03%（从首个样本 2026/11/23 算到 2026/12/22）',
+      note: '起算日不同，数字可能不一致'
+    },
+    {
+      locale: 'de' as const,
+      start: '23.11.2026',
+      end: '22.12.2026',
+      change: 'Veränderung im Fenster: +2.03% (vom ersten Wert am 23.11.2026 bis zum letzten am 22.12.2026)',
+      note: 'da der Starttag abweicht'
+    },
+    {
+      locale: 'en' as const,
+      start: '23 Nov 2026',
+      end: '22 Dec 2026',
+      change: 'Change in window: +2.03% (from first sample on 23 Nov 2026 to last on 22 Dec 2026)',
+      note: 'because the start dates differ'
+    }
+  ])('labels the window change with its start and end dates in $locale', ({ locale, start, end, change, note }) => {
+    const data = buildPriceTrendChartReadModelFromHistory(
+      historyWithPoints([
+        { as_of: '2026-11-23T00:00:00Z', value: 1 },
+        { as_of: '2026-12-22T00:00:00Z', value: 1.0203 }
+      ])
+    );
+    const { container } = render(<PriceTrendsChart metrics={data.metrics} locale={locale} />);
+    const text = container.textContent ?? '';
+
+    expect(text).toContain(start);
+    expect(text).toContain(end);
+    expect(text).toContain(change);
+    expect(text).toContain('+2.03%');
+    expect(text).toContain(note);
+  });
+
+  it.each([
+    { locale: 'zh' as const, change: '窗口内变化 —。', forbidden: '算到' },
+    { locale: 'de' as const, change: 'Veränderung im Fenster: —.', forbidden: 'vom ersten Wert' },
+    { locale: 'en' as const, change: 'Change in window: —.', forbidden: 'from first sample' }
+  ])('shows — without a start/end change sentence for a single sample in $locale', ({ locale, change, forbidden }) => {
+    const data = buildPriceTrendChartReadModelFromHistory(
+      historyWithPoints([{ as_of: '2026-12-22T00:00:00Z', value: 1 }])
+    );
+    const { container } = render(<PriceTrendsChart metrics={data.metrics} locale={locale} />);
+    const text = container.textContent ?? '';
+
+    expect(text).toContain(change);
+    expect(text).not.toContain(forbidden);
+    expect(text).not.toContain('0.00%');
+  });
+
+  it('formats window dates in UTC regardless of the source offset', () => {
+    const data = buildPriceTrendChartReadModelFromHistory(
+      historyWithPoints([
+        { as_of: '2026-11-22T23:30:00-05:00', value: 1 },
+        { as_of: '2026-12-22T23:30:00+02:00', value: 1.0203 }
+      ])
+    );
+    const { container } = render(<PriceTrendsChart metrics={data.metrics} locale="en" />);
+    const text = container.textContent ?? '';
+
+    expect(text).toContain('from first sample on 23 Nov 2026 to last on 22 Dec 2026');
   });
 });

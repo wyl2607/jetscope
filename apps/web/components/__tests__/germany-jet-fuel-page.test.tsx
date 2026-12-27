@@ -4,6 +4,7 @@ import { messagesFor, type Locale } from '@/lib/i18n';
 
 const getGermanyJetFuelReadModel = vi.fn();
 const getPriceTrendChartReadModel = vi.fn();
+const priceTrendsChartProps = vi.fn();
 
 vi.mock('@/lib/germany-jet-fuel-read-model', async () => {
   const actual = await vi.importActual<typeof import('@/lib/germany-jet-fuel-read-model')>(
@@ -20,7 +21,10 @@ vi.mock('@/lib/price-trend-chart-read-model', () => ({
 }));
 
 vi.mock('@/components/price-trends-chart', () => ({
-  PriceTrendsChart: () => <div data-testid="price-trends-chart">chart</div>
+  PriceTrendsChart: (props: { locale?: string }) => {
+    priceTrendsChartProps(props);
+    return <div data-testid="price-trends-chart">chart</div>;
+  }
 }));
 
 import { GermanyJetFuelPage } from '@/components/germany-jet-fuel-page';
@@ -71,6 +75,7 @@ describe('GermanyJetFuelPage', () => {
   beforeEach(() => {
     getGermanyJetFuelReadModel.mockReset();
     getPriceTrendChartReadModel.mockReset();
+    priceTrendsChartProps.mockReset();
     getGermanyJetFuelReadModel.mockResolvedValue(liveReadModel());
     getPriceTrendChartReadModel.mockResolvedValue({
       metrics: {},
@@ -96,6 +101,7 @@ describe('GermanyJetFuelPage', () => {
     render(await GermanyJetFuelPage({ locale: 'zh' }));
     expect(screen.getByTestId('price-trends-chart')).toBeInTheDocument();
     expect(getPriceTrendChartReadModel).toHaveBeenCalledOnce();
+    expect(priceTrendsChartProps).toHaveBeenCalledWith(expect.objectContaining({ locale: 'zh' }));
 
     cleanup();
     getPriceTrendChartReadModel.mockClear();

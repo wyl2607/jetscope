@@ -27,11 +27,14 @@ type PriceTrendData = {
   points: PricePoint[];
 };
 
+type ChartLocale = 'zh' | 'de' | 'en';
+
 type Props = {
   metrics: Record<string, PriceTrendData>;
   events?: MarketEvent[];
   isLoading?: boolean;
   error?: string | null;
+  locale?: ChartLocale;
 };
 
 type TimeWindow = '1d' | '7d' | '30d' | 'all';
@@ -50,6 +53,88 @@ const TIME_WINDOWS: Array<{ key: TimeWindow; label: string; days: number | null 
   { key: '30d', label: '近30天', days: 30 },
   { key: 'all', label: '全部历史', days: null }
 ];
+
+const WINDOW_LABELS: Record<ChartLocale, Record<TimeWindow, string>> = {
+  zh: { '1d': '近1天', '7d': '近7天', '30d': '近30天', all: '全部历史' },
+  de: { '1d': 'Letzter Tag', '7d': 'Letzte 7 Tage', '30d': 'Letzte 30 Tage', all: 'Gesamte Historie' },
+  en: { '1d': 'Last day', '7d': 'Last 7 days', '30d': 'Last 30 days', all: 'All history' }
+};
+
+const EN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+type WindowCopy = {
+  heading: (label: string) => string;
+  samples: (count: string, dates: string) => string;
+  sampleJoiner: string;
+  noDates: string;
+  changeWithRange: (change: string, start: string, end: string) => string;
+  changeOnly: (change: string) => string;
+  note: string;
+  coverage: (coverage: string, targetDays: string | null, accumulating: boolean) => string;
+  axis: (unit: string) => string;
+};
+
+const WINDOW_COPY: Record<ChartLocale, WindowCopy> = {
+  zh: {
+    heading: (label) => `当前窗口：${label}`,
+    samples: (count, dates) => `样本 ${count} 个，日期 ${dates}。`,
+    sampleJoiner: '至',
+    noDates: '暂无',
+    changeWithRange: (change, start, end) =>
+      `窗口内变化 ${change}（从首个样本 ${start} 算到 ${end}）。`,
+    changeOnly: (change) => `窗口内变化 ${change}。`,
+    note: '1日/7日/30日涨跌以往前相应天数的值为起点（取该日或之前最近同口径样本），起算日不同，数字可能不一致。',
+    coverage: (coverage, targetDays, accumulating) => {
+      const target = targetDays ? ` / 目标 ${targetDays} 天` : '';
+      const status = accumulating
+        ? ' 该窗口仍在积累中，未用模拟数据补齐。'
+        : ' 当前窗口已有足够本地覆盖。';
+      return `数据覆盖：本地历史约 ${coverage}${target}。${status}`;
+    },
+    axis: (unit) =>
+      `左轴：${unit}；横轴：本地历史日期。若某个窗口样本不足，图表会保留可用历史点而不伪造数据。`
+  },
+  de: {
+    heading: (label) => `Aktuelles Fenster: ${label}`,
+    samples: (count, dates) =>
+      count === '1' ? `Stichproben: 1, Datum ${dates}.` : `Stichproben: ${count}, Daten ${dates}.`,
+    sampleJoiner: 'bis',
+    noDates: 'n/a',
+    changeWithRange: (change, start, end) =>
+      `Veränderung im Fenster: ${change} (vom ersten Wert am ${start} bis zum letzten am ${end}).`,
+    changeOnly: (change) => `Veränderung im Fenster: ${change}.`,
+    note: 'Hinweis: 1-/7-/30-Tage-Änderungen starten beim letzten vergleichbaren Wert am oder vor dem jeweiligen Stichtag; da der Starttag abweicht, können die Zahlen voneinander abweichen.',
+    coverage: (coverage, targetDays, accumulating) => {
+      const target = targetDays ? ` / Ziel ${targetDays} Tage` : '';
+      const status = accumulating
+        ? ' Dieses Fenster wird noch aufgebaut; es wurden keine simulierten Daten ergänzt.'
+        : ' Das aktuelle Fenster ist lokal ausreichend abgedeckt.';
+      return `Datenabdeckung: lokale Historie ca. ${coverage}${target}.${status}`;
+    },
+    axis: (unit) =>
+      `Linke Achse: ${unit}; X-Achse: Datum der lokalen Historie. Reicht ein Fenster nicht für genügend Punkte, zeigt das Diagramm verfügbare historische Punkte, ohne Daten zu erfinden.`
+  },
+  en: {
+    heading: (label) => `Current window: ${label}`,
+    samples: (count, dates) =>
+      count === '1' ? `Samples: 1, date ${dates}.` : `Samples: ${count}, dates ${dates}.`,
+    sampleJoiner: 'to',
+    noDates: 'n/a',
+    changeWithRange: (change, start, end) =>
+      `Change in window: ${change} (from first sample on ${start} to last on ${end}).`,
+    changeOnly: (change) => `Change in window: ${change}.`,
+    note: 'Note: 1d/7d/30d changes start from the last comparable value on or before the respective prior date; because the start dates differ, the figures may not match.',
+    coverage: (coverage, targetDays, accumulating) => {
+      const target = targetDays ? ` / target ${targetDays} days` : '';
+      const status = accumulating
+        ? ' This window is still accumulating; no simulated data was filled in.'
+        : ' The current window has sufficient local coverage.';
+      return `Data coverage: local history approx. ${coverage}${target}.${status}`;
+    },
+    axis: (unit) =>
+      `Left axis: ${unit}; horizontal axis: local history dates. If a window has too few samples, the chart keeps the available history points and does not invent data.`
+  }
+};
 
 const METRIC_META: Record<string, MetricMeta> = {
   brent_usd_per_bbl: {
@@ -140,9 +225,21 @@ function coverageDaysFor(points: PricePoint[]): number {
   return Math.max(0, (endTime - startTime) / (24 * 60 * 60 * 1000));
 }
 
-function formatCoverageDays(days: number): string { // figure-contract-lint-ignore: internal formatter parameter, not a prop
-  if (days >= 1) return `${days.toFixed(1)} 天`;
-  if (days > 0) return `${Math.max(1, Math.round(days * 24 * 60))} 分钟`;
+function formatCoverageDays(days: number, locale: ChartLocale): string { // figure-contract-lint-ignore: internal formatter parameter, not a prop
+  if (days >= 1) {
+    const value = locale === 'de' ? days.toFixed(1).replace('.', ',') : days.toFixed(1);
+    if (locale === 'de') return `${value} Tage`;
+    if (locale === 'en') return `${value} days`;
+    return `${value} 天`;
+  }
+  if (days > 0) {
+    const minutes = Math.max(1, Math.round(days * 24 * 60));
+    if (locale === 'de') return `${minutes} Minuten`;
+    if (locale === 'en') return `${minutes} minutes`;
+    return `${minutes} 分钟`;
+  }
+  if (locale === 'de') return 'unter 1 Minute';
+  if (locale === 'en') return 'under 1 minute';
   return '不足 1 分钟';
 }
 
@@ -162,6 +259,22 @@ function formatDateLabel(value?: string): string {
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return value;
   return parsed.toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' });
+}
+
+function formatWindowDate(value: string | undefined, locale: ChartLocale, fallback: string): string {
+  if (!value) return fallback;
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  const day = parsed.getUTCDate();
+  const month = parsed.getUTCMonth();
+  const year = parsed.getUTCFullYear();
+  if (locale === 'zh') {
+    return `${year}/${String(month + 1).padStart(2, '0')}/${String(day).padStart(2, '0')}`;
+  }
+  if (locale === 'de') {
+    return `${String(day).padStart(2, '0')}.${String(month + 1).padStart(2, '0')}.${year}`;
+  }
+  return `${day} ${EN_MONTHS[month]} ${year}`;
 }
 
 // LineChart component
@@ -341,7 +454,7 @@ function ChartSkeleton() {
   );
 }
 
-export function PriceTrendsChart({ metrics, events = [], isLoading = false, error = null }: Props) {
+export function PriceTrendsChart({ metrics, events = [], isLoading = false, error = null, locale = 'zh' }: Props) {
   const [selectedMetric, setSelectedMetric] = useState<string>(
     Object.keys(metrics).find((k) => k === 'brent_usd_per_bbl') || Object.keys(metrics)[0] || 'brent_usd_per_bbl'
   );
@@ -387,12 +500,21 @@ export function PriceTrendsChart({ metrics, events = [], isLoading = false, erro
   const localCoverageDays = coverageDaysFor(data.points || []);
   const firstPoint = windowPoints[0] ?? null;
   const lastPoint = windowPoints[windowPoints.length - 1] ?? null;
-  const windowChange = firstPoint && lastPoint && Math.abs(firstPoint.value) > 1e-9
+  const hasWindowRange = windowPoints.length >= 2 && firstPoint != null && lastPoint != null;
+  const windowChange = hasWindowRange && Math.abs(firstPoint.value) > 1e-9
     ? ((lastPoint.value - firstPoint.value) / firstPoint.value) * 100
     : null;
   const activeWindow = TIME_WINDOWS.find((item) => item.key === timeWindow);
-  const activeWindowLabel = activeWindow?.label ?? '当前窗口';
+  const activeWindowLabel = WINDOW_LABELS[locale][timeWindow] ?? activeWindow?.label ?? '当前窗口';
   const activeWindowNeedsMoreHistory = Boolean(activeWindow?.days && localCoverageDays < activeWindow.days);
+  const windowCopy = WINDOW_COPY[locale];
+  const firstWindowDate = formatWindowDate(firstPoint?.as_of, locale, windowCopy.noDates);
+  const lastWindowDate = formatWindowDate(lastPoint?.as_of, locale, windowCopy.noDates);
+  const sampleDates = windowPoints.length === 0
+    ? windowCopy.noDates
+    : windowPoints.length === 1
+      ? firstWindowDate
+      : `${firstWindowDate} ${windowCopy.sampleJoiner} ${lastWindowDate}`;
 
   const getChangeClass = (figure: Figure) => {
     if (figure.value == null) return 'text-muted';
@@ -480,19 +602,22 @@ export function PriceTrendsChart({ metrics, events = [], isLoading = false, erro
       </div>
 
       <div className="mb-6 rounded-xl border border-line bg-surface p-4 text-sm text-muted">
-        <p className="font-semibold text-ink">当前窗口：{activeWindowLabel}</p>
+        <p className="font-semibold text-ink">{windowCopy.heading(activeWindowLabel)}</p>
         <p className="mt-1">
-          样本 {windowPoints.length} 个，日期 {formatDateLabel(firstPoint?.as_of)} 至 {formatDateLabel(lastPoint?.as_of)}。
-          窗口内变化 {formatWindowChange(windowChange)}。
+          {windowCopy.samples(String(windowPoints.length), sampleDates)}{' '}
+          {hasWindowRange && windowChange != null
+            ? windowCopy.changeWithRange(formatWindowChange(windowChange), firstWindowDate, lastWindowDate)
+            : windowCopy.changeOnly(formatWindowChange(windowChange))}
         </p>
+        <p className="mt-1 text-xs text-muted">{windowCopy.note}</p>
         <p className={activeWindowNeedsMoreHistory ? 'mt-2 text-sm font-medium text-warning' : 'mt-2 text-sm font-medium text-success'}>
-          数据覆盖：本地历史约 {formatCoverageDays(localCoverageDays)}
-          {activeWindow?.days ? ` / 目标 ${activeWindow.days} 天` : ''}。
-          {activeWindowNeedsMoreHistory ? ' 该窗口仍在积累中，未用模拟数据补齐。' : ' 当前窗口已有足够本地覆盖。'}
+          {windowCopy.coverage(
+            formatCoverageDays(localCoverageDays, locale),
+            activeWindow?.days ? String(activeWindow.days) : null,
+            activeWindowNeedsMoreHistory
+          )}
         </p>
-        <p className="mt-1 text-xs text-muted">
-          左轴：{selectedMeta.axisUnit}；横轴：本地历史日期。若某个窗口样本不足，图表会保留可用历史点而不伪造数据。
-        </p>
+        <p className="mt-1 text-xs text-muted">{windowCopy.axis(selectedMeta.axisUnit)}</p>
       </div>
 
       {/* Metrics display */}
