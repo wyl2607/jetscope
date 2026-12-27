@@ -11,6 +11,10 @@ COPY apps/api/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY apps/api/app ./app
+# IEA reserves imports these top-level packages lazily during refresh.
+COPY apps/api/adapters ./adapters
+COPY apps/api/models ./models
+COPY apps/api/constants ./constants
 COPY apps/api/alembic.ini .
 COPY apps/api/migrations ./migrations
 

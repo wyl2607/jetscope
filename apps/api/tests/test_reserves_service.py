@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
+import httpx
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -116,6 +117,102 @@ def test_refresh_without_api_key_returns_zero(db_session, monkeypatch):
     assert inserted == 0
     # No rows persisted.
     assert db_session.query(ReservesCoverage).count() == 0
+    assert get_eu_reserve_stress_from_db(db_session) is None
+
+
+@pytest.mark.parametrize(
+    ("status_code", "transport_error", "payload"),
+    [
+        (401, None, None),
+        (None, httpx.TimeoutException("timed out"), None),
+        (200, None, {"data": [{"country_iso": "DE", "stock_days": "not-a-number"}]}),
+    ],
+)
+def test_refresh_skips_all_failed_coverage_results(
+    db_session, monkeypatch, status_code, transport_error, payload
+):
+    monkeypatch.setenv("IEA_API_KEY", "test-key")
+
+    def handler(request):
+        if transport_error is not None:
+            raise transport_error
+        return httpx.Response(status_code, json=payload or {}, request=request)
+
+    from adapters.iea import IEAAdapter
+
+    adapter = IEAAdapter(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(adapter, "_get_cached_coverage", lambda _iso: None)
+    monkeypatch.setattr(adapter, "_set_cached_coverage", lambda _iso, _coverage: None)
+
+    assert refresh_reserves_coverage(db_session, adapter=adapter) == 0
+    assert db_session.query(ReservesCoverage).count() == 0
+    assert get_eu_reserve_stress_from_db(db_session) is None
+
+
+def test_refresh_skips_failed_value_returned_from_cache(db_session):
+    from types import SimpleNamespace
+
+    class CachedFailureAdapter:
+        def fetch_stock_days_coverage(self, iso):
+            return SimpleNamespace(
+                country_iso=iso,
+                stock_days=17.0,
+                source="iea_oil_market_report",
+                confidence=0.30,
+                timestamp=datetime.now(timezone.utc),
+                error_code="API_TIMEOUT",
+                source_status=SimpleNamespace(status="degraded", error_code="API_TIMEOUT"),
+            )
+
+    assert refresh_reserves_coverage(db_session, adapter=CachedFailureAdapter()) == 0
+    assert db_session.query(ReservesCoverage).count() == 0
+
+
+def test_refresh_persists_only_successful_countries_with_mock_transport(db_session, monkeypatch):
+    monkeypatch.setenv("IEA_API_KEY", "test-key")
+    successful = {"DE", "NL", "PL"}
+
+    def handler(request):
+        country = request.url.params["country"]
+        if country not in successful:
+            return httpx.Response(403, json={}, request=request)
+        return httpx.Response(
+            200,
+            json={"data": [{"country_iso": country, "stock_days": 22.0}]},
+            request=request,
+        )
+
+    from adapters.iea import IEAAdapter
+
+    adapter = IEAAdapter(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(adapter, "_get_cached_coverage", lambda _iso: None)
+    monkeypatch.setattr(adapter, "_set_cached_coverage", lambda _iso, _coverage: None)
+
+    assert refresh_reserves_coverage(db_session, adapter=adapter) == len(successful)
+    assert {row.country_iso for row in db_session.query(ReservesCoverage).all()} == successful
+
+
+def test_refresh_all_success_is_official_with_mock_transport(db_session, monkeypatch):
+    monkeypatch.setenv("IEA_API_KEY", "test-key")
+
+    def handler(request):
+        country = request.url.params["country"]
+        return httpx.Response(
+            200,
+            json={"data": [{"country_iso": country, "stock_days": 22.0}]},
+            request=request,
+        )
+
+    from adapters.iea import IEAAdapter
+
+    adapter = IEAAdapter(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(adapter, "_get_cached_coverage", lambda _iso: None)
+    monkeypatch.setattr(adapter, "_set_cached_coverage", lambda _iso, _coverage: None)
+
+    assert refresh_reserves_coverage(db_session, adapter=adapter) == len(EU_COUNTRIES)
+    response = get_eu_reserve_stress_from_db(db_session)
+    assert response is not None
+    assert response.source_type == "official"
 
 
 def test_refresh_with_stubbed_adapter_persists_rows(db_session):
