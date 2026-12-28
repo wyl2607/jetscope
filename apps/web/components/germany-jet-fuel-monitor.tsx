@@ -505,7 +505,7 @@ export function GermanyJetFuelMonitor({
           }
           locale={locale}
         >
-          <PriceTrendsChart metrics={chart.metrics} isLoading={false} error={chart.error} />
+          <PriceTrendsChart metrics={chart.metrics} isLoading={false} error={chart.error} locale={locale} />
         </Panel>
       ) : null}
 

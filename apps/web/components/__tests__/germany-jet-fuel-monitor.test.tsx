@@ -255,4 +255,17 @@ describe('GermanyJetFuelMonitor', () => {
       `${euProxyCost.fuelCostEur?.toFixed(0)} EUR`
     );
   });
+
+  it('passes the monitor locale to the price trends chart', () => {
+    render(
+      <GermanyJetFuelMonitor
+        locale="de"
+        copy={germanyJetFuelCopy.de}
+        initialReadModel={readModel(1)}
+        initialChart={chart(1)}
+      />
+    );
+
+    expect(screen.getByText(/Aktuelles Fenster:/)).toBeInTheDocument();
+  });
 });
