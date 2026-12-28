@@ -14,6 +14,7 @@ from app.schemas.policies import (
     PolicyTarget,
 )
 from app.security import require_admin_token
+from app.services.analysis.fx import resolve_analysis_fx
 from app.services.analysis.policy_pressure import (
     eu_ets_pressure_curve,
     eu_ets_pressure_source,
@@ -33,6 +34,7 @@ def get_eu_ets_pressure(
     eu_ets_min: float = Query(0.0, ge=0, description="EU ETS price sweep lower bound (EUR/t)"),
     eu_ets_max: float = Query(200.0, ge=0, description="EU ETS price sweep upper bound (EUR/t)"),
     eu_ets_step: float = Query(10.0, gt=0, description="EU ETS price sweep step (EUR/t)"),
+    db: Session = Depends(get_db),
 ) -> EuEtsPressureResponse:
     if eu_ets_max > _EU_ETS_MAX_CEILING:
         raise HTTPException(status_code=422, detail="eu_ets_max exceeds the 1000 EUR/t ceiling")
@@ -42,12 +44,14 @@ def get_eu_ets_pressure(
     if points > _EU_ETS_MAX_POINTS:
         raise HTTPException(status_code=422, detail="EU ETS sweep resolution exceeds 101 points")
 
+    fx = resolve_analysis_fx(db)
     curve = eu_ets_pressure_curve(
         fossil_jet_usd_per_l=fossil_jet_usd_per_l,
         exempt_blend_pct=exempt_blend_pct,
         eu_ets_min=eu_ets_min,
         eu_ets_max=eu_ets_max,
         eu_ets_step=eu_ets_step,
+        usd_per_eur=fx.usd_per_eur,
     )
     return EuEtsPressureResponse(
         generated_at=datetime.now(timezone.utc),
@@ -61,6 +65,7 @@ def get_eu_ets_pressure(
         points=[EuEtsPressurePoint(**point) for point in curve],
         source=EuEtsPressureSource(**eu_ets_pressure_source()),
         signal=pressure_signal(curve),
+        fx=fx,
     )
 
 

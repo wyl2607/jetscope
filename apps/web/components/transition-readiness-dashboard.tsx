@@ -493,6 +493,7 @@ export function TransitionReadinessDashboard({
           selectedPathwayKey={decision.inputs.pathway_key}
           pathwayDetails={pathwayDetails}
           projectJetReference={projectJetReference}
+          fx={tippingReadModel?.fx}
           assumed={derived.tippingAssumed}
         />
         <AirlineDecisionMatrix

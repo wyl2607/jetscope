@@ -8,6 +8,7 @@ from app.schemas.analysis import PathwayComparisonResponse
 from app.schemas.pathways import PathwaySummary, PathwayUpsert
 from app.security import require_admin_token
 from app.services.analysis.dashboard_contracts import build_pathway_comparison_response
+from app.services.analysis.fx import resolve_analysis_fx
 
 router = APIRouter()
 
@@ -26,6 +27,7 @@ def compare_pathways_endpoint(
         None, ge=0, description="Carbon-price sweep upper bound (EUR/t); omit to skip the sweep"
     ),
     carbon_sweep_step: float = Query(10.0, gt=0, description="Carbon-price sweep step (EUR/t)"),
+    db: Session = Depends(get_db),
 ) -> PathwayComparisonResponse:
     if carbon_sweep_max is not None:
         if carbon_sweep_max > _CARBON_SWEEP_MAX_CEILING:
@@ -36,6 +38,7 @@ def compare_pathways_endpoint(
         if points > _CARBON_SWEEP_MAX_POINTS:
             raise HTTPException(status_code=422, detail="carbon sweep resolution exceeds 101 points")
 
+    fx = resolve_analysis_fx(db)
     try:
         return build_pathway_comparison_response(
             fossil_jet_usd_per_l=fossil_jet_usd_per_l,
@@ -45,6 +48,7 @@ def compare_pathways_endpoint(
             carbon_sweep_min=carbon_sweep_min,
             carbon_sweep_max=carbon_sweep_max,
             carbon_sweep_step=carbon_sweep_step,
+            fx=fx,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

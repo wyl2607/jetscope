@@ -1,4 +1,5 @@
 import { buildApiUrl } from '@/lib/api-config';
+import type { AnalysisFxWire } from '@/lib/pathways-read-model';
 
 const DEFAULT_FETCH_TIMEOUT_MS = 2000;
 
@@ -31,6 +32,7 @@ export type EuEtsPressureResponse = {
   points: EuEtsPressurePoint[];
   source: EuEtsPressureSource;
   signal: EuEtsPressureSignal;
+  fx?: AnalysisFxWire | null;
 };
 
 export type EuEtsPressureViewModel = {
