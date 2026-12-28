@@ -110,6 +110,17 @@ def refresh_reserves_coverage(db: Session, adapter=None) -> int:
             logger.warning("reserves_refresh_country_failed country=%s err=%s", iso, exc)
             continue
 
+        error_code = getattr(coverage, "error_code", None)
+        source_status = getattr(coverage, "source_status", None)
+        status = getattr(source_status, "status", None)
+        if error_code or (source_status is not None and status != "healthy"):
+            logger.warning(
+                "reserves_refresh_country_skipped country=%s error_code=%s",
+                iso,
+                error_code or getattr(source_status, "error_code", None) or "UNHEALTHY_SOURCE",
+            )
+            continue
+
         row = ReservesCoverage(
             id=str(uuid4()),
             country_iso=iso,
