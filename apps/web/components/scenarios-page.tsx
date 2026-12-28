@@ -9,9 +9,9 @@ import { getDashboardReadModel } from '@/lib/dashboard-read-model';
 import { esgSafJetReference } from '@/lib/esg-saf-economics';
 import { derived, type Figure } from '@/lib/figure';
 import { messagesFor, type Locale, type ScenariosMessages } from '@/lib/i18n';
-import { selectLastAuctionPrice } from '@/lib/last-auction-price';
+import { loadLastAuctionPrice } from '@/lib/last-auction-price';
 import { NAV_ENTRIES } from '@/lib/navigation';
-import { fetchJson, type AirlineDecisionResponse, type MarketHistory, type TippingPointResponse } from '@/lib/product-read-model';
+import { fetchJson, type AirlineDecisionResponse, type TippingPointResponse } from '@/lib/product-read-model';
 import type { ReadinessAssumedInput } from '@/components/transition-readiness-dashboard';
 import type { Route } from 'next';
 import Link from 'next/link';
@@ -197,9 +197,7 @@ function usableReserve(readModel: Awaited<ReturnType<typeof getDashboardReadMode
 async function initialWorkspaceAnalysis(readModel: Awaited<ReturnType<typeof getDashboardReadModel>>) {
   const jet = readModel.isFallback ? DEFAULT_JET : readModel.analysisInputs.fossilJetUsdPerL ?? DEFAULT_JET;
   const auction = (readModel.isFallback || readModel.analysisInputs.carbonPriceEurPerT == null)
-    ? await fetchJson<MarketHistory>('/market/history?window_days=90')
-        .then((history) => selectLastAuctionPrice(history.metrics.eu_ets_price_eur_per_t?.points, Date.now()))
-        .catch(() => null)
+    ? await loadLastAuctionPrice()
     : null;
   const carbon = readModel.isFallback ? auction?.value ?? DEFAULT_CARBON : readModel.analysisInputs.carbonPriceEurPerT ?? auction?.value ?? DEFAULT_CARBON;
   const reserveSignal = usableReserve(readModel);

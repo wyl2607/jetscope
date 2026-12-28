@@ -8,6 +8,7 @@ import { TippingPointWorkbench } from '@/components/tipping-point-workbench';
 import { loadEuEtsPressure } from '@/lib/eu-ets-pressure-read-model';
 import { esgSafJetReference } from '@/lib/esg-saf-economics';
 import { assumed, derived, missing, observed, type Figure } from '@/lib/figure';
+import { loadLastAuctionPrice } from '@/lib/last-auction-price';
 import { loadPathwayComparison, toPathwayCostRow } from '@/lib/pathways-read-model';
 import { getDashboardReadModel, toDecisionReadModel, toTippingPointReadModel, type SafAllowanceMode } from '@/lib/product-read-model';
 import { buildPageMetadata } from '@/lib/seo';
@@ -97,12 +98,22 @@ export default async function SafTippingPointPage({
       ? 'spot'
       : 'assumed';
   const liveFuel = readModel.market.values?.jet_eu_proxy_usd_per_l ?? readModel.market.values?.jet_usd_per_l ?? null;
-  const liveCarbonEur = readModel.market.values?.eu_ets_price_eur_per_t ?? null;
-  const carbonIsAssumed = liveCarbonEur == null;
-  const reserveIsAssumed = readModel.reserve == null;
-  const anyInputIsAssumed = readModel.isFallback || fuelSource === 'assumed' || carbonIsAssumed || reserveIsAssumed;
-  const asOf = anyInputIsAssumed ? null : readModel.market.generated_at;
   const marketAsOf = readModel.market.generated_at;
+  const availableCarbonEur = !readModel.isFallback ? readModel.analysisInputs.carbonPriceEurPerT : null;
+  const carbonAvailable = availableCarbonEur != null;
+  const carbonAuction = carbonAvailable ? null : await loadLastAuctionPrice();
+  const auctionDate = carbonAuction
+    ? new Date(carbonAuction.as_of).toISOString().slice(0, 10)
+    : null;
+  const liveCarbonEur = availableCarbonEur ?? carbonAuction?.value ?? null;
+  const carbonIsAssumed = !carbonAvailable || !marketAsOf;
+  const reserveMissing = readModel.reserve == null;
+  const reserveManual =
+    !reserveMissing &&
+    readModel.reserve?.source_type !== 'official' &&
+    readModel.reserve?.source_type !== 'derived';
+  const reserveIsAssumed = reserveMissing || reserveManual;
+  const reserveDisplayWeeks = readModel.reserve ? readModel.reserve.coverage_weeks.toFixed(1) : null;
 
   const fossilJetDefault: Figure =
     liveFuel == null
@@ -136,26 +147,51 @@ export default async function SafTippingPointPage({
           });
 
   const carbonDefault: Figure =
-    liveCarbonEur == null
-      ? missing({ unit: 'EUR/t', sourceId: 'saf-tipping-carbon', reason: 'API unavailable' })
-      : carbonIsAssumed || readModel.isFallback || !marketAsOf
-      ? assumed({
-          value: liveCarbonEur,
-          unit: 'EUR/t',
-          sourceId: 'saf-tipping-carbon',
-          precision: 2,
-          method: carbonIsAssumed || readModel.isFallback
-            ? '内置碳价假设经 USD→EUR 换算（代理不可用）'
-            : '碳价代理缺少来源时间戳，按情景假设承载'
-        })
-      : derived({
-          value: liveCarbonEur,
-          unit: 'EUR/t',
-          sourceId: 'saf-tipping-carbon',
-          asOf: marketAsOf,
-          precision: 2,
-          method: 'EU ETS price supplied directly in EUR/t'
-        });
+    availableCarbonEur != null
+      ? marketAsOf
+        ? derived({
+            value: availableCarbonEur,
+            unit: 'EUR/t',
+            sourceId: 'saf-tipping-carbon',
+            asOf: marketAsOf,
+            precision: 2,
+            method: 'EU ETS price supplied directly in EUR/t'
+          })
+        : assumed({
+            value: availableCarbonEur,
+            unit: 'EUR/t',
+            sourceId: 'saf-tipping-carbon',
+            precision: 2,
+            method: '碳价代理缺少来源时间戳，按情景假设承载'
+          })
+      : carbonAuction
+        ? assumed({
+            value: carbonAuction.value,
+            unit: 'EUR/t',
+            sourceId: 'saf-tipping-carbon',
+            precision: 2,
+            method: `${auctionDate} 的最后一次 EEX 拍卖价，当前无可用报价，按情景假设承载`
+          })
+        : missing({ unit: 'EUR/t', sourceId: 'saf-tipping-carbon', reason: '没有 90 天内可用的 EEX 拍卖价' });
+  const fuelInputIsAssumed = liveFuel == null || fossilJetDefault.basis === 'assumption';
+  const tippingInputsAssumed = fuelInputIsAssumed || carbonIsAssumed;
+  const fuelAssumptionReason = fuelInputIsAssumed
+    ? liveFuel == null
+      ? '化石航油缺失，当前无可用市场报价'
+      : readModel.isFallback || fuelSource === 'assumed'
+        ? `化石航油使用假设值 ${liveFuel.toFixed(2)} USD/L，当前无可用市场报价`
+        : `化石航油缺少来源时间戳，使用假设值 ${liveFuel.toFixed(2)} USD/L`
+    : null;
+  const carbonAssumptionReason = carbonAuction && auctionDate
+    ? `碳价使用 ${auctionDate} 拍卖价 ${carbonAuction.value.toFixed(2)} EUR/t，已无可用的当前报价`
+    : carbonIsAssumed
+      ? liveCarbonEur != null
+        ? `碳价缺少来源时间戳，使用假设值 ${liveCarbonEur.toFixed(2)} EUR/t`
+        : '碳价缺失，当前无可用报价'
+      : null;
+  const conclusionHint = tippingInputsAssumed
+    ? [fuelAssumptionReason, carbonAssumptionReason].filter(Boolean).join('；')
+    : '结论优先；未知信号仍是需复核的问题态。';
 
   const subsidyDefault = assumed({
     value: 0,
@@ -196,7 +232,7 @@ export default async function SafTippingPointPage({
             unit: 'weeks',
             sourceId: 'saf-tipping-reserve',
             precision: 1,
-            method: `reserve coverage from ${readModel.reserve.source_name} (${readModel.reserve.source_type})`
+            method: `人工维护的储备覆盖 ${readModel.reserve.coverage_weeks.toFixed(1)} 周（${readModel.reserve.source_name}，无观测时间），按情景假设承载`
           })
     : missing({ unit: 'weeks', sourceId: 'saf-tipping-reserve', reason: 'API unavailable' });
   const sourceCoverageItems = (readModel.sourceCoverage?.metrics ?? [])
@@ -207,36 +243,59 @@ export default async function SafTippingPointPage({
     ? `${degradedSourceCount} / ${sourceCoverageItems.length} 个计算输入需要复核`
     : '来源覆盖暂不可用，当前计算应视为情景基线';
   const assumedInputCopy = [
-    fuelSource === 'assumed' ? '化石航油数据缺失' : null,
-    carbonIsAssumed ? '碳价数据缺失' : null,
-    reserveIsAssumed ? '储备覆盖数据缺失' : null
+    fuelInputIsAssumed
+      ? liveFuel == null
+        ? '化石航油数据缺失'
+        : readModel.isFallback || fuelSource === 'assumed'
+          ? `化石航油使用假设值 ${liveFuel.toFixed(2)} USD/L`
+          : `化石航油缺少来源时间戳，使用假设值 ${liveFuel.toFixed(2)} USD/L`
+      : null,
+    carbonAssumptionReason,
+    reserveIsAssumed
+      ? reserveManual
+        ? `储备覆盖使用人工维护值 ${reserveDisplayWeeks} 周`
+        : '储备数据缺失'
+      : null
   ].filter(Boolean).join('；');
+  const anyInputIsAssumed = readModel.isFallback || fuelInputIsAssumed || carbonIsAssumed || reserveIsAssumed;
+  const asOf = anyInputIsAssumed ? null : marketAsOf;
 
+  const missingPathwayInputs = [
+    liveFuel == null ? '化石航油' : null,
+    liveCarbonEur == null ? '碳价' : null
+  ].filter((label): label is string => label !== null);
   let pathwayComparison: Awaited<ReturnType<typeof loadPathwayComparison>> | null = null;
-  try {
-    if (liveFuel == null || liveCarbonEur == null) throw new Error('Required live inputs unavailable');
-    pathwayComparison = await loadPathwayComparison({
-      fossilJetUsdPerL: liveFuel,
-      carbonPriceEurPerT: liveCarbonEur,
-      subsidyUsdPerL: 0,
-      blendRatePct: 6
-    });
-  } catch {
-    pathwayComparison = null;
+  if (missingPathwayInputs.length === 0) {
+    try {
+      pathwayComparison = await loadPathwayComparison({
+        fossilJetUsdPerL: liveFuel as number,
+        carbonPriceEurPerT: liveCarbonEur as number,
+        subsidyUsdPerL: 0,
+        blendRatePct: 6
+      });
+    } catch {
+      pathwayComparison = null;
+    }
   }
+  const pathwayComparisonUnavailableDetail =
+    missingPathwayInputs.length > 0
+      ? `缺少必需输入：${missingPathwayInputs.join('、')}；补全后可计算路径比较。`
+      : '路径比较服务当前不可用，不能用空白结果替代路径判断。';
 
+  const missingEuEtsInputs = liveFuel == null;
   let euEtsPressure: Awaited<ReturnType<typeof loadEuEtsPressure>> | null = null;
-  try {
-    if (liveFuel == null) throw new Error('Required live input unavailable');
-    euEtsPressure = await loadEuEtsPressure({
-      fossilJetUsdPerL: liveFuel,
-      exemptBlendPct: 6,
-      euEtsMin: 0,
-      euEtsMax: 200,
-      euEtsStep: 50
-    });
-  } catch {
-    euEtsPressure = null;
+  if (!missingEuEtsInputs) {
+    try {
+      euEtsPressure = await loadEuEtsPressure({
+        fossilJetUsdPerL: liveFuel as number,
+        exemptBlendPct: 6,
+        euEtsMin: 0,
+        euEtsMax: 200,
+        euEtsStep: 50
+      });
+    } catch {
+      euEtsPressure = null;
+    }
   }
 
   return (
@@ -249,9 +308,9 @@ export default async function SafTippingPointPage({
       <SignalRow label="SAF 临界点结论">
         <MetricCard
           label="当前临界点信号"
-          value={tippingPoint?.signal ?? '未识别'}
-          valueClassName={tippingSignalTone(tippingPoint?.signal)}
-          hint="结论优先；未知信号仍是需复核的问题态。"
+          value={tippingInputsAssumed ? '需复核（含假设输入）' : tippingPoint?.signal ?? '未识别'}
+          valueClassName={tippingInputsAssumed ? 'text-warning' : tippingSignalTone(tippingPoint?.signal)}
+          hint={conclusionHint}
         />
         <MetricCard
           label="输入可信度"
@@ -262,9 +321,15 @@ export default async function SafTippingPointPage({
         />
         <MetricCard
           label="储备覆盖"
-          value={`${(readModel.reserve?.coverage_weeks ?? 3.0).toFixed(1)} 周`}
+          value={reserveMissing ? '—' : `${reserveDisplayWeeks} 周`}
           valueClassName={reserveIsAssumed ? 'text-warning' : 'text-ink'}
-          hint={reserveIsAssumed ? '内置假设 3.0 周，模拟结论不能当作当前市场结论。' : '已连接储备来源。'}
+          hint={
+            reserveManual
+              ? `人工维护值 ${reserveDisplayWeeks} 周，无观测时间，模拟结论不能当作当前市场结论。`
+              : reserveMissing
+                ? '储备数据缺失，模拟结论不能当作当前市场结论。'
+                : '已连接储备来源。'
+          }
         />
       </SignalRow>
 
@@ -302,7 +367,13 @@ export default async function SafTippingPointPage({
 
       <Panel
         title="交互式拐点工作台"
-        why={reserveIsAssumed ? '储备覆盖未取到实时值，使用内置假设 3.0 周；模拟结果仅供情景讨论。' : '调整燃油、碳价、补贴、掺混率与储备假设，观察切换结论在什么条件下翻转。'}
+        why={
+          reserveManual
+            ? `储备覆盖为人工维护值 ${reserveDisplayWeeks} 周（无观测时间）；模拟结果仅供情景讨论。`
+            : reserveMissing
+              ? '储备数据缺失，工作台不提供默认储备周数；模拟结果仅供情景讨论。'
+              : '调整燃油、碳价、补贴、掺混率与储备假设，观察切换结论在什么条件下翻转。'
+        }
       >
         <TippingPointWorkbench
           initialTippingPoint={tippingPoint}
@@ -325,11 +396,24 @@ export default async function SafTippingPointPage({
         title="SAF 路径净成本与来源可信度"
         why="以当前市场输入算出各路径的净成本区间与价差，并标注来源类型与置信度；便宜但来源不可信的路径不该赢。"
         state={pathwayComparison ? 'ready' : 'error'}
-        stateDetail="路径比较服务当前不可用，不能用空白结果替代路径判断。"
-        action={pathwayComparison ? <span className="rounded-xl border border-line bg-surface px-3 py-2 text-xs font-semibold text-muted">对比信号：{pathwayComparison.signalLabel}</span> : null}
+        stateDetail={pathwayComparisonUnavailableDetail}
+        action={
+          pathwayComparison ? (
+            <span
+              className={`rounded-xl border px-3 py-2 text-xs font-semibold ${
+                tippingInputsAssumed
+                  ? 'border-warning bg-warning-soft text-warning'
+                  : 'border-line bg-surface text-muted'
+              }`}
+            >
+              对比信号：{tippingInputsAssumed ? '需复核（含假设输入）' : pathwayComparison.signalLabel}
+            </span>
+          ) : null
+        }
       >
         {pathwayComparison ? (
           <SafPathwayComparisonTable
+            reviewStatus={tippingInputsAssumed ? '需复核（含假设输入）' : undefined}
             spreadBase="spot"
             selectedPathwayKey="hefa"
             pathways={pathwayComparison.rows.map((row) =>
@@ -361,7 +445,11 @@ export default async function SafTippingPointPage({
         title="碳价对化石航油的成本压力"
         why="EU ETS 是所有临界点结论背后的共同驱动量；逐档查看它把化石航油有效成本推高多少。"
         state={euEtsPressure ? 'ready' : 'error'}
-        stateDetail="EU ETS 压力模型当前不可用，无法核对碳价传导。"
+        stateDetail={
+          missingEuEtsInputs
+            ? '缺少必需输入：化石航油；补全后可计算 EU ETS 压力。'
+            : 'EU ETS 压力模型当前不可用，无法核对碳价传导。'
+        }
       >
         {euEtsPressure ? <EuEtsPressurePanel model={euEtsPressure} /> : null}
       </Panel>
@@ -379,19 +467,35 @@ export default async function SafTippingPointPage({
         sources={[
           {
             id: 'saf-tipping-fuel',
-            label: fuelSource === 'assumed' ? '化石航油内置假设 1.3 USD/L' : fuelSource === 'proxy' ? 'EU 航油代理输入' : '全球航油市场输入',
-            asOf: fuelSource === 'assumed' ? null : asOf,
+            label: fuelInputIsAssumed
+              ? liveFuel == null
+                ? '化石航油缺失（无可用市场报价）'
+                : `化石航油假设值 ${liveFuel.toFixed(2)} USD/L`
+              : fuelSource === 'proxy'
+                ? 'EU 航油代理输入'
+                : '全球航油市场输入',
+            asOf: fuelInputIsAssumed ? null : marketAsOf,
             basis: readModel.isFallback || fuelSource === 'assumed' ? 'assumption' : fuelSource === 'spot' ? 'observed' : 'derived'
           },
           {
             id: 'saf-tipping-carbon',
-            label: carbonIsAssumed ? '碳价内置假设 102.6 USD/t' : '碳价代理输入',
-            asOf: carbonIsAssumed ? null : asOf,
+            label: carbonAuction && auctionDate
+              ? `碳价：${auctionDate} 最后一次 EEX 拍卖价 ${carbonAuction.value.toFixed(2)} EUR/t（当前无可用报价，情景假设）`
+              : carbonIsAssumed
+                ? liveCarbonEur != null
+                  ? `碳价假设值 ${liveCarbonEur.toFixed(2)} EUR/t（缺少来源时间戳）`
+                  : '碳价缺失（无可用报价）'
+                : 'EU ETS 碳价输入',
+            asOf: carbonIsAssumed ? null : marketAsOf,
             basis: readModel.isFallback || carbonIsAssumed ? 'assumption' : 'derived'
           },
           {
             id: 'saf-tipping-reserve',
-            label: reserveIsAssumed ? '储备覆盖内置假设 3.0 周' : `储备覆盖（${readModel.reserve?.source_name ?? '来源不可用'}）`,
+            label: reserveManual
+              ? `储备覆盖（人工维护值 ${reserveDisplayWeeks} 周，无观测时间）`
+              : reserveMissing
+                ? '储备覆盖（储备数据缺失）'
+                : `储备覆盖（${readModel.reserve?.source_name ?? '来源不可用'}）`,
             asOf: reserveIsAssumed ? null : readModel.reserve?.generated_at,
             basis: reserveIsAssumed ? 'assumption' : readModel.reserve?.source_type === 'official' ? 'observed' : readModel.reserve?.source_type === 'derived' ? 'derived' : 'assumption'
           },
@@ -401,8 +505,12 @@ export default async function SafTippingPointPage({
         methodHref="/sources"
         methodLabel="口径与来源清单"
         limitations={[
-          '储备覆盖未取到实时值时，模拟器使用 3.0 周内置假设，模拟结果仅供情景讨论。',
-          '化石航油或碳价落到内置值时，页面不显示 as-of 戳，相关结论不能当作当前市场观测。',
+          reserveManual
+            ? `储备覆盖为人工维护值 ${reserveDisplayWeeks} 周，无观测时间，不是官方实时库存；模拟结果仅供情景讨论。`
+            : reserveMissing
+              ? '储备数据缺失时，模拟器不提供默认储备周数，模拟结果仅供情景讨论。'
+              : '储备覆盖来自已连接来源；模拟结果仅供情景讨论。',
+          '化石航油或碳价落到假设值、缺失或最后拍卖价时，页面不显示 as-of 戳，相关结论不能当作当前市场观测。',
           '滑块和输入框中的燃油、碳价、补贴、掺混率与储备值是读者设定的假设。',
           '模型输出不替代航司合同、库存、供应商报价或采购审批。'
         ]}

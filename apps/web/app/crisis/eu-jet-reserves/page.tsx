@@ -18,17 +18,6 @@ export const metadata: Metadata = buildPageMetadata({
   path: '/crisis/eu-jet-reserves'
 });
 
-function getReserveData(): { weeks: number; updatedAt: string; source: string; nextUpdate: string } {
-  const raw = process.env.SAFVSOIL_RESERVE_WEEKS;
-  const weeks = Number.isFinite(Number(raw)) && Number(raw) > 0 ? Number(raw) : 3.0;
-  return {
-    weeks,
-    updatedAt: '2026-04-23T06:00:00Z',
-    source: 'IATA / EUROCONTROL estimates (manually curated)',
-    nextUpdate: '2026-04-30T06:00:00Z'
-  };
-}
-
 function formatNumber(value: number | null, digits = 2) {
   if (value == null) return '—（数据缺失）';
   return Number(value).toLocaleString('en-US', {
@@ -92,18 +81,24 @@ export default async function EuJetReserveCrisisPage() {
     getPriceTrendChartReadModel()
   ]);
 
-  const fallbackReserve = getReserveData();
-  const reserveIsAssumed = !readModel.reserve;
-  const reserve = readModel.reserve
-    ? {
-        weeks: readModel.reserve.coverage_weeks,
-        updatedAt: readModel.reserve.generated_at,
-        source: readModel.reserve.source_name,
-        nextUpdate: fallbackReserve.nextUpdate
-      }
-    : fallbackReserve;
-  const level = getReserveSeverity(reserve.weeks);
+  const reserveMissing = readModel.reserve == null;
+  const reserveManual =
+    !reserveMissing &&
+    readModel.reserve?.source_type !== 'official' &&
+    readModel.reserve?.source_type !== 'derived';
+  const reserveIsAssumed = reserveMissing || reserveManual;
+  const reserve = {
+    weeks: readModel.reserve?.coverage_weeks ?? null,
+    updatedAt: readModel.reserve?.generated_at ?? null,
+    source: readModel.reserve?.source_name ?? null
+  };
+  const reserveWeeksLabel = reserve.weeks == null ? '—' : formatNumber(reserve.weeks, 1);
+  const level =
+    reserve.weeks == null
+      ? { label: '需复核（储备数据缺失）', color: 'text-warning', barColor: 'bg-warning' }
+      : getReserveSeverity(reserve.weeks);
   const market = readModel.market.values;
+  const marketAsOf = readModel.market.generated_at;
   const brentIsAssumed = market.brent_usd_per_bbl == null;
   const jetEuIsAssumed = market.jet_eu_proxy_usd_per_l == null && market.jet_usd_per_l == null;
   const carbonIsAssumed = market.carbon_proxy_usd_per_t == null;
@@ -111,15 +106,29 @@ export default async function EuJetReserveCrisisPage() {
   const jetEu = market.jet_eu_proxy_usd_per_l ?? market.jet_usd_per_l ?? null;
   const carbon = market.carbon_proxy_usd_per_t ?? null;
   const anyInputIsAssumed = readModel.isFallback || reserveIsAssumed || brentIsAssumed || jetEuIsAssumed || carbonIsAssumed;
-  const asOf = anyInputIsAssumed ? null : readModel.market.generated_at;
+  const asOf = anyInputIsAssumed ? null : marketAsOf;
   const safSpreadLow = jetEu == null ? null : ((1.6 - jetEu) / jetEu) * 100;
   const safSpreadHigh = jetEu == null ? null : ((1.85 - jetEu) / jetEu) * 100;
   const inputAssumptionCopy = [
-    reserveIsAssumed ? `储备使用人工维护值 ${formatNumber(reserve.weeks, 1)} 周` : null,
+    reserveManual
+      ? `储备使用人工维护值 ${reserveWeeksLabel} 周`
+      : reserveMissing
+        ? '储备数据缺失'
+        : null,
     brentIsAssumed ? 'Brent 数据缺失' : null,
     jetEuIsAssumed ? 'EU 航油数据缺失' : null,
     carbonIsAssumed ? '碳价数据缺失' : null
   ].filter(Boolean).join('；');
+  const reserveLimitation = reserveManual
+    ? `储备覆盖为人工维护值 ${reserveWeeksLabel} 周，无观测时间，不是官方实时库存；页面不显示 as-of 戳，相关结论只能用于情景讨论。`
+    : reserveMissing
+      ? '储备数据缺失，页面不显示储备周数、压力判断或 as-of 戳，相关结论只能用于情景讨论。'
+      : '任一市场输入落到内置值时，页面不显示 as-of 戳，相关结论只能用于情景讨论。';
+  const reserveChainStep = reserveManual
+    ? `EU 航油库存约 ${reserveWeeksLabel} 周（人工维护值），地缘扰动与炼化瓶颈共同推高压力。`
+    : reserveMissing
+      ? '储备数据缺失，无法判断当前储备消耗情况。'
+      : `EU 航油库存约 ${reserveWeeksLabel} 周，地缘扰动与炼化瓶颈共同推高压力。`;
 
   return (
     <PageTemplate
@@ -131,9 +140,17 @@ export default async function EuJetReserveCrisisPage() {
       <SignalRow label="储备危机结论">
         <MetricCard
           label="当前储备压力"
-          value={`${formatNumber(reserve.weeks, 1)} 周`}
+          value={reserveMissing ? '—' : `${reserveWeeksLabel} 周`}
           valueClassName={level.color}
-          hint={`${level.label} · ${reserveIsAssumed ? '人工估算，需复核' : reserve.source}`}
+          hint={
+            reserveMissing
+              ? '需复核（储备数据缺失）'
+              : `${level.label} · ${
+                  reserveManual
+                    ? `人工维护值 ${reserveWeeksLabel} 周，无观测时间`
+                    : reserve.source
+                }`
+          }
         />
         <MetricCard
           label="SAF 当前溢价（对比航油现价）"
@@ -143,7 +160,15 @@ export default async function EuJetReserveCrisisPage() {
         />
         <MetricCard
           label="输入可信度"
-          value={anyInputIsAssumed ? '含内置假设' : '已连接'}
+          value={
+            !anyInputIsAssumed
+              ? '已连接'
+              : reserveMissing
+                ? '需复核（储备数据缺失）'
+                : reserveManual
+                  ? '含人工维护值'
+                  : '含内置假设'
+          }
           valueClassName={anyInputIsAssumed ? 'text-warning' : 'text-success'}
           hint={inputAssumptionCopy || '储备与市场输入均来自已连接来源。'}
           cardHref="/sources?filter=review"
@@ -160,20 +185,26 @@ export default async function EuJetReserveCrisisPage() {
               <div>
                 <p className={`text-xs font-semibold uppercase tracking-[0.18em] ${level.color}`}>{level.label}</p>
                 <p className="mt-1 text-3xl font-bold tabular-nums text-ink">
-                  {formatNumber(reserve.weeks, 1)} <span className="text-lg font-medium text-muted">周</span>
+                  {reserveMissing ? '—' : <>{reserveWeeksLabel} <span className="text-lg font-medium text-muted">周</span></>}
                 </p>
                 <p className="mt-1 text-xs tabular-nums text-muted">
-                  更新于 {formatDate(reserve.updatedAt)} · 下次更新 {formatDate(reserve.nextUpdate)} · {reserve.source}
+                  {reserveManual
+                    ? `人工维护，无观测时间 · ${reserve.source}`
+                    : reserveMissing
+                      ? '储备数据缺失 · 无观测时间'
+                      : `更新于 ${formatDate(reserve.updatedAt ?? readModel.reserve?.generated_at ?? '')} · ${reserve.source}`}
                 </p>
               </div>
-              <div className="w-full md:w-1/2">
-                <div className="h-4 w-full overflow-hidden rounded-xl bg-surface">
-                  <div className={`h-full ${level.barColor}`} style={{ width: `${Math.min(100, Math.max(5, (reserve.weeks / 8) * 100))}%` }} />
+              {!reserveMissing && reserve.weeks != null ? (
+                <div className="w-full md:w-1/2">
+                  <div className="h-4 w-full overflow-hidden rounded-xl bg-surface">
+                    <div className={`h-full ${level.barColor}`} style={{ width: `${Math.min(100, Math.max(5, (reserve.weeks / 8) * 100))}%` }} />
+                  </div>
+                  <div className="mt-2 flex justify-between text-xs tabular-nums text-muted">
+                    <span>0w</span><span className="text-danger">2 周·严重</span><span className="text-warning">4 周·偏高</span><span className="text-success">8 周+·正常</span>
+                  </div>
                 </div>
-                <div className="mt-2 flex justify-between text-xs tabular-nums text-muted">
-                  <span>0w</span><span className="text-danger">2 周·严重</span><span className="text-warning">4 周·偏高</span><span className="text-success">8 周+·正常</span>
-                </div>
-              </div>
+              ) : null}
             </div>
           </div>
           <div className="grid gap-6 md:grid-cols-3">
@@ -202,7 +233,7 @@ export default async function EuJetReserveCrisisPage() {
             data.
           */}
           {[
-            ['步骤 1', '储备消耗', `EU 航油库存约 ${formatNumber(reserve.weeks, 1)} 周，地缘扰动与炼化瓶颈共同推高压力。`],
+            ['步骤 1', '储备消耗', reserveChainStep],
             ['步骤 2', '价格跳升', jetEu == null ? '当前 EU 代理价数据缺失，不能计算区域 basis 压力。' : `当前 EU 代理价 $${formatNumber(jetEu, 3)}/L，储备稀缺可能放大区域 basis。`],
             ['步骤 3', '航线承压', '燃油约占短途运营成本 30%，薄利航线会更早失去缓冲。'],
             ['步骤 4', 'SAF 窗口', `HEFA SAF 当前溢价（对比航油现价）约 ${formatNumber(safSpreadLow, 0)}–${formatNumber(safSpreadHigh, 0)}%。`]
@@ -288,17 +319,26 @@ export default async function EuJetReserveCrisisPage() {
 
       <SourceFooter
         sources={[
-          { id: 'eu-reserve-estimate', label: `EU 航油储备覆盖（${reserve.source}）`, asOf: reserveIsAssumed ? null : reserve.updatedAt, basis: reserveIsAssumed ? 'assumption' : readModel.reserve?.source_type === 'official' ? 'observed' : readModel.reserve?.source_type === 'derived' ? 'derived' : 'assumption' },
-          { id: 'eu-crisis-brent', label: brentIsAssumed ? 'Brent 数据缺失' : 'Brent 市场快照', asOf: brentIsAssumed ? null : asOf, basis: readModel.isFallback || brentIsAssumed ? 'assumption' : 'observed' },
-          { id: 'eu-crisis-jet', label: jetEuIsAssumed ? 'EU 航油数据缺失' : market.jet_eu_proxy_usd_per_l != null ? 'EU 航油代理曲线' : '全球航油市场快照', asOf: jetEuIsAssumed ? null : asOf, basis: readModel.isFallback || jetEuIsAssumed ? 'assumption' : market.jet_eu_proxy_usd_per_l != null ? 'derived' : 'observed' },
-          { id: 'eu-crisis-carbon', label: carbonIsAssumed ? '碳价数据缺失' : 'EU 碳价代理', asOf: carbonIsAssumed ? null : asOf, basis: readModel.isFallback || carbonIsAssumed ? 'assumption' : 'derived' },
+          {
+            id: 'eu-reserve-estimate',
+            label: reserveManual
+              ? `EU 航油储备覆盖（人工维护值 ${reserveWeeksLabel} 周，无观测时间）`
+              : reserveMissing
+                ? 'EU 航油储备覆盖（储备数据缺失）'
+                : `EU 航油储备覆盖（${reserve.source ?? '来源不可用'}）`,
+            asOf: reserveIsAssumed ? null : reserve.updatedAt,
+            basis: reserveIsAssumed ? 'assumption' : readModel.reserve?.source_type === 'official' ? 'observed' : readModel.reserve?.source_type === 'derived' ? 'derived' : 'assumption'
+          },
+          { id: 'eu-crisis-brent', label: brentIsAssumed ? 'Brent 数据缺失' : 'Brent 市场快照', asOf: brentIsAssumed || readModel.isFallback ? null : marketAsOf, basis: readModel.isFallback || brentIsAssumed ? 'assumption' : 'observed' },
+          { id: 'eu-crisis-jet', label: jetEuIsAssumed ? 'EU 航油数据缺失' : market.jet_eu_proxy_usd_per_l != null ? 'EU 航油代理曲线' : '全球航油市场快照', asOf: jetEuIsAssumed || readModel.isFallback ? null : marketAsOf, basis: readModel.isFallback || jetEuIsAssumed ? 'assumption' : market.jet_eu_proxy_usd_per_l != null ? 'derived' : 'observed' },
+          { id: 'eu-crisis-carbon', label: carbonIsAssumed ? '碳价数据缺失' : 'EU 碳价代理', asOf: carbonIsAssumed || readModel.isFallback ? null : marketAsOf, basis: readModel.isFallback || carbonIsAssumed ? 'assumption' : 'derived' },
           { id: 'market-price-history', label: 'market_snapshots 历史价格序列（上游未暴露 source_type）', basis: 'assumption' }
         ]}
         methodHref="/sources"
         methodLabel="口径与来源清单"
         limitations={[
           '本页描述区域层面的储备与价格压力，不代表单一航司的合同、库存或采购审批。',
-          '任一市场输入或储备覆盖落到内置值时，页面不显示 as-of 戳，相关结论只能用于情景讨论。',
+          reserveLimitation,
           'EU 航油与碳价可能来自代理曲线；代理值是推导依据，不是直接市场观测。',
           '历史价格接口未暴露逐点 source_type，因此来源脚注保守标为情景假设。',
           'SAF 成本比较是敏感性分析，不是价格预测或采购建议。'
