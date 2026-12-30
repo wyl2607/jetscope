@@ -38,7 +38,38 @@ function staleData(): RoadFuelsGermany {
   return { ...base, inflation: { ...baseInflation, age_days: 60, stale: true } };
 }
 
+const pump = {
+  week: '2026-12-22',
+  fetched_at: '2026-12-23T12:00:00Z',
+  source_name: 'ADAC',
+  source_url: 'https://www.adac.de/',
+  euro95: {
+    with_tax_eur_per_l: 1.789,
+    ex_tax_eur_per_l: 1.1,
+    tax_share_pct: 38.5,
+    change_4w_pct: 1.2,
+    change_52w_pct: null
+  },
+  diesel: {
+    with_tax_eur_per_l: 1.659,
+    ex_tax_eur_per_l: 1.05,
+    tax_share_pct: 36.7,
+    change_4w_pct: -0.5,
+    change_52w_pct: 2.3
+  }
+};
+
 describe('GermanyRoadFuelsPanel', () => {
+  it.each(['zh', 'en', 'de'] as const)('wraps both tables in a horizontal scroll container (%s)', (locale) => {
+    render(<GermanyRoadFuelsPanel locale={locale} data={{ ...base, pump }} />);
+
+    const tables = screen.getAllByRole('table');
+    expect(tables).toHaveLength(2);
+    for (const table of tables) {
+      expect(table.parentElement?.className).toContain('overflow-x-auto');
+    }
+  });
+
   it('shows the stale notice in English when inflation is stale', () => {
     render(<GermanyRoadFuelsPanel locale="en" data={staleData()} />);
 
