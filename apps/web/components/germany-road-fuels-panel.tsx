@@ -37,30 +37,32 @@ export function GermanyRoadFuelsPanel({ locale, data }: { locale: Locale; data: 
       <div className="space-y-4 text-sm leading-7 text-muted">
         {pump ? (
           <>
-            <table className="w-full text-left tabular-nums">
-              <thead>
-                <tr className="text-ink">
-                  <th className="py-2 pr-4">{copy.col_fuel}</th>
-                  <th className="py-2 pr-4">{copy.col_pump}</th>
-                  <th className="py-2 pr-4">{copy.col_ex_tax}</th>
-                  <th className="py-2 pr-4">{copy.col_tax_share}</th>
-                  <th className="py-2 pr-4">{copy.col_4w}</th>
-                  <th className="py-2 pr-4">{copy.col_52w}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map(([label, fuel]) => (
-                  <tr key={label}>
-                    <td className="py-2 pr-4 text-ink">{label}</td>
-                    <td className="py-2 pr-4">€{num(fuel.with_tax_eur_per_l, locale, 3)}/L</td>
-                    <td className="py-2 pr-4">€{num(fuel.ex_tax_eur_per_l, locale, 3)}/L</td>
-                    <td className="py-2 pr-4">{num(fuel.tax_share_pct, locale, 1)}%</td>
-                    <td className="py-2 pr-4">{signed(fuel.change_4w_pct, locale)}</td>
-                    <td className="py-2 pr-4">{signed(fuel.change_52w_pct, locale)}</td>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left tabular-nums">
+                <thead>
+                  <tr className="text-ink">
+                    <th className="py-2 pr-4">{copy.col_fuel}</th>
+                    <th className="py-2 pr-4">{copy.col_pump}</th>
+                    <th className="py-2 pr-4">{copy.col_ex_tax}</th>
+                    <th className="py-2 pr-4">{copy.col_tax_share}</th>
+                    <th className="py-2 pr-4">{copy.col_4w}</th>
+                    <th className="py-2 pr-4">{copy.col_52w}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {rows.map(([label, fuel]) => (
+                    <tr key={label}>
+                      <td className="py-2 pr-4 text-ink">{label}</td>
+                      <td className="py-2 pr-4">€{num(fuel.with_tax_eur_per_l, locale, 3)}/L</td>
+                      <td className="py-2 pr-4">€{num(fuel.ex_tax_eur_per_l, locale, 3)}/L</td>
+                      <td className="py-2 pr-4">{num(fuel.tax_share_pct, locale, 1)}%</td>
+                      <td className="py-2 pr-4">{signed(fuel.change_4w_pct, locale)}</td>
+                      <td className="py-2 pr-4">{signed(fuel.change_52w_pct, locale)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
             <p>
               {copy.pump_source.replace('{week}', pump.week)}{' '}
               <a className="underline" href={pump.source_url}>
@@ -126,26 +128,28 @@ function CostPer100km({ locale, costs }: { locale: Locale; costs: Costs }) {
   return (
     <div className="space-y-3 border-t border-line pt-4">
       <h3 className="font-semibold text-ink">{copy.cost_title}</h3>
-      <table className="w-full text-left tabular-nums">
-        <thead>
-          <tr className="text-ink">
-            <th className="py-2 pr-4">{copy.col_vehicle}</th>
-            <th className="py-2 pr-4">{copy.col_consumption}</th>
-            <th className="py-2 pr-4">{copy.col_cost_100km}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(([label, amount, unit, cost]) => (
-            <tr key={label}>
-              <td className="py-2 pr-4 text-ink">{label}</td>
-              <td className="py-2 pr-4">
-                {num(amount, locale, 1)} {unit}
-              </td>
-              <td className="py-2 pr-4 text-ink">{cost == null ? '—' : `€${num(cost, locale, 2)}`}</td>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left tabular-nums">
+          <thead>
+            <tr className="text-ink">
+              <th className="py-2 pr-4">{copy.col_vehicle}</th>
+              <th className="py-2 pr-4">{copy.col_consumption}</th>
+              <th className="py-2 pr-4">{copy.col_cost_100km}</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map(([label, amount, unit, cost]) => (
+              <tr key={label}>
+                <td className="py-2 pr-4 text-ink">{label}</td>
+                <td className="py-2 pr-4">
+                  {num(amount, locale, 1)} {unit}
+                </td>
+                <td className="py-2 pr-4 text-ink">{cost == null ? '—' : `€${num(cost, locale, 2)}`}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <p>{copy.cost_assumption_note}</p>
       {electricity ? (
         <p>
